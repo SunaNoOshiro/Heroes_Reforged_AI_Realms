@@ -32,6 +32,7 @@ const ARCH_DIR = join(REPO_ROOT, "docs", "architecture");
 const DIAGRAMS_DIR = join(ARCH_DIR, "diagrams");
 const SCREEN_PACKAGES_DIR = join(ARCH_DIR, "wiki", "screens");
 const TASKS_DIR = join(REPO_ROOT, "tasks");
+const PACKS_DIR = join(REPO_ROOT, "resources", "packs");
 const OUTPUT = join(ARCH_DIR, "architecture-wiki.html");
 
 function prettifyModule(name) {
@@ -429,6 +430,101 @@ async function readTasks() {
   };
 }
 
+function titleizeSlug(slug) {
+  return slug.split(/[-_]/).filter(Boolean)
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+    .join(" ");
+}
+
+async function readAssetPacks() {
+  if (!existsSync(PACKS_DIR)) return [];
+
+  const packDirs = (await readdir(PACKS_DIR, { withFileTypes: true }))
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const packs = [];
+
+  for (const packId of packDirs) {
+    const packRoot = join(PACKS_DIR, packId);
+    const pngs = []; // { rel, base64, bytes }
+    const anims = []; // { rel, text }
+
+    async function walk(absDir, relDir) {
+      const entries = await readdir(absDir, { withFileTypes: true });
+      for (const entry of entries) {
+        const abs = join(absDir, entry.name);
+        const rel = relDir ? relDir + "/" + entry.name : entry.name;
+        if (entry.isDirectory()) {
+          await walk(abs, rel);
+        } else if (entry.isFile()) {
+          if (entry.name.endsWith(".png")) {
+            const buf = await readFile(abs);
+            pngs.push({ rel, base64: buf.toString("base64"), bytes: buf.length });
+          } else if (entry.name.endsWith(".anim.json")) {
+            anims.push({ rel, text: await readFile(abs, "utf8") });
+          }
+        }
+      }
+    }
+    await walk(packRoot, "");
+
+    const subjectsMap = new Map();
+    const ensure = (id) => {
+      if (!subjectsMap.has(id)) {
+        subjectsMap.set(id, {
+          id,
+          title: titleizeSlug(id),
+          iconDataUrl: null,
+          iconPath: null,
+          portraitDataUrl: null,
+          portraitPath: null,
+          spriteDataUrl: null,
+          spritePath: null,
+          animationText: null,
+          animationPath: null,
+        });
+      }
+      return subjectsMap.get(id);
+    };
+
+    for (const { rel, base64 } of pngs) {
+      const file = rel.split("/").pop();
+      const stem = file.replace(/\.png$/, "");
+      const subj = ensure(stem);
+      const dataUrl = "data:image/png;base64," + base64;
+      const repoPath = "resources/packs/" + packId + "/" + rel;
+      if (rel.startsWith("assets/icons/")) {
+        subj.iconDataUrl = dataUrl;
+        subj.iconPath = repoPath;
+      } else if (rel.startsWith("assets/portraits/")) {
+        subj.portraitDataUrl = dataUrl;
+        subj.portraitPath = repoPath;
+      } else if (rel.startsWith("assets/sprites/")) {
+        subj.spriteDataUrl = dataUrl;
+        subj.spritePath = repoPath;
+      }
+    }
+
+    for (const { rel, text } of anims) {
+      const file = rel.split("/").pop();
+      const stem = file.replace(/\.anim\.json$/, "");
+      const subj = ensure(stem);
+      subj.animationText = text;
+      subj.animationPath = "resources/packs/" + packId + "/" + rel;
+    }
+
+    const subjects = Array.from(subjectsMap.values())
+      .filter((s) => s.iconDataUrl || s.portraitDataUrl || s.spriteDataUrl || s.animationText)
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+    packs.push({ id: packId, title: titleizeSlug(packId), subjects });
+  }
+
+  return packs;
+}
+
 function orderedDocList(docs) {
   const all = Object.keys(docs);
   const ordered = [];
@@ -441,7 +537,7 @@ function orderedDocList(docs) {
   return ordered;
 }
 
-function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles }) {
+function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks }) {
   const payload = {
     docs,
     docOrder,
@@ -453,6 +549,7 @@ function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIn
     tasksIndex,
     jsonFiles,
     sourceFiles,
+    assetPacks,
   };
   const embedded = JSON.stringify(payload)
     .replace(/</g, "\\u003c")
@@ -872,6 +969,131 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       padding: 60px 20px;
       font-style: italic;
     }
+    .assets-view {
+      padding: 24px 40px;
+      max-width: 1100px;
+      margin: 0 auto;
+      color: #2c3e50;
+    }
+    .assets-view h2 {
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #4a3f7a;
+      margin: 28px 0 10px;
+      border-bottom: 1px solid #e0d8f0;
+      padding-bottom: 6px;
+    }
+    .assets-view h2:first-child { margin-top: 0; }
+    .asset-pack-id {
+      font-family: monospace;
+      font-size: 11px;
+      color: #888;
+      margin-bottom: 18px;
+    }
+    .asset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-bottom: 16px;
+    }
+    .asset-card {
+      background: #fff;
+      border: 1px solid #e0d8f0;
+      border-radius: 6px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .asset-card .asset-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: #4a3f7a;
+      font-weight: 700;
+    }
+    .asset-card .asset-path {
+      font-family: monospace;
+      font-size: 10px;
+      color: #888;
+      word-break: break-all;
+      max-width: 280px;
+      text-align: center;
+    }
+    .asset-card img {
+      display: block;
+      image-rendering: pixelated;
+      background:
+        linear-gradient(45deg, #eee 25%, transparent 25%),
+        linear-gradient(-45deg, #eee 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eee 75%),
+        linear-gradient(-45deg, transparent 75%, #eee 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      border: 1px solid #ccc;
+    }
+    .asset-card .asset-icon-img { width: 96px; height: 96px; }
+    .asset-card .asset-portrait-img { width: 192px; height: 192px; }
+    .asset-card .asset-sprite-img { max-width: 100%; height: auto; }
+    .anim-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 14px;
+    }
+    .anim-tile {
+      background: #fff;
+      border: 1px solid #e0d8f0;
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .anim-tile canvas {
+      image-rendering: pixelated;
+      background:
+        linear-gradient(45deg, #eee 25%, transparent 25%),
+        linear-gradient(-45deg, #eee 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eee 75%),
+        linear-gradient(-45deg, transparent 75%, #eee 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      border: 1px solid #ccc;
+    }
+    .anim-tile .anim-name {
+      font-weight: 700;
+      color: #4a3f7a;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-size: 12px;
+    }
+    .anim-tile .anim-meta {
+      font-size: 10px;
+      font-family: monospace;
+      color: #888;
+    }
+    .assets-empty {
+      padding: 60px;
+      color: #888;
+      text-align: center;
+      font-style: italic;
+    }
+    .anim-json-btn {
+      background: #4a3f7a;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 11px;
+      font-family: monospace;
+    }
+    .anim-json-btn:hover { background: #2c3e50; }
     .json-modal {
       position: fixed;
       inset: 0;
@@ -972,6 +1194,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       <button class="mode-tab" data-mode="diagrams">General Diagrams <span class="count" id="count-diagrams">0</span></button>
       <button class="mode-tab" data-mode="screens">UI Screens <span class="count" id="count-screens">0</span></button>
       <button class="mode-tab" data-mode="tasks">Tasks <span class="count" id="count-tasks">0</span></button>
+      <button class="mode-tab" data-mode="assets">Assets <span class="count" id="count-assets">0</span></button>
     </div>
     <div class="build-info">heroes-reforged - architecture-wiki</div>
   </div>
@@ -1258,6 +1481,11 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         document.getElementById('count-diagrams').textContent = diagramCount;
         document.getElementById('count-screens').textContent = PAYLOAD.screens.length;
         document.getElementById('count-tasks').textContent = PAYLOAD.tasks ? Object.keys(PAYLOAD.tasks).length : 0;
+        let assetCount = 0;
+        if (PAYLOAD.assetPacks) {
+          PAYLOAD.assetPacks.forEach((p) => { assetCount += p.subjects.length; });
+        }
+        document.getElementById('count-assets').textContent = assetCount;
 
         document.querySelectorAll('.mode-tab').forEach((btn) => {
           btn.onclick = () => this.switchMode(btn.dataset.mode);
@@ -1287,10 +1515,12 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           try { await navigator.clipboard.writeText(text); copyBtn.textContent = 'Copied'; setTimeout(() => copyBtn.textContent = 'Copy', 1200); } catch (_) {}
         };
       }
-      openCodeModal(path, lang) {
-        let raw;
-        if (lang === 'json') raw = PAYLOAD.jsonFiles && PAYLOAD.jsonFiles[path];
-        else raw = PAYLOAD.sourceFiles && PAYLOAD.sourceFiles[path];
+      openCodeModal(path, lang, rawOverride) {
+        let raw = rawOverride;
+        if (raw == null) {
+          if (lang === 'json') raw = PAYLOAD.jsonFiles && PAYLOAD.jsonFiles[path];
+          else raw = PAYLOAD.sourceFiles && PAYLOAD.sourceFiles[path];
+        }
         if (raw == null) return;
 
         const body = document.getElementById('json-modal-body');
@@ -1362,25 +1592,17 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         if (this.historyIndex <= 0) return;
         this.historyIndex--;
         const entry = this.history[this.historyIndex];
-        if (entry.mode === 'docs') {
-          if (this.mode !== 'docs') this.switchMode('docs');
-          this.showDocDirect(entry.id);
-        } else if (entry.mode === 'diagrams') {
-          if (this.mode !== 'diagrams') this.switchMode('diagrams');
-          this.showDiagramDirect(entry.id);
-        } else if (entry.mode === 'screens') {
-          if (this.mode !== 'screens') this.switchMode('screens');
-          this.showScreenDirect(entry.id);
-        } else if (entry.mode === 'tasks') {
-          if (this.mode !== 'tasks') this.switchMode('tasks');
-          this.showTaskDirect(entry.id);
-        }
+        this.navigateToHistoryEntry(entry);
         this.updateHistoryBtns();
       }
       goForward() {
         if (this.historyIndex >= this.history.length - 1) return;
         this.historyIndex++;
         const entry = this.history[this.historyIndex];
+        this.navigateToHistoryEntry(entry);
+        this.updateHistoryBtns();
+      }
+      navigateToHistoryEntry(entry) {
         if (entry.mode === 'docs') {
           if (this.mode !== 'docs') this.switchMode('docs');
           this.showDocDirect(entry.id);
@@ -1393,8 +1615,10 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         } else if (entry.mode === 'tasks') {
           if (this.mode !== 'tasks') this.switchMode('tasks');
           this.showTaskDirect(entry.id);
+        } else if (entry.mode === 'assets') {
+          if (this.mode !== 'assets') this.switchMode('assets');
+          this.showAssetDirect(entry.id);
         }
-        this.updateHistoryBtns();
       }
       updateHistoryBtns() {
         const backBtn = document.getElementById('back-btn');
@@ -1405,13 +1629,16 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       switchMode(mode) {
         this.mode = mode;
         this.cleanupDescription();
+        this.stopAnimations();
         document.querySelectorAll('.mode-tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
         document.getElementById('sidebar-title').textContent =
           mode === 'docs' ? 'Architecture Docs' :
           mode === 'diagrams' ? 'General Architecture Diagrams' :
           mode === 'tasks' ? 'Tasks' :
+          mode === 'assets' ? 'Resource Packs' :
           'UI Screen Packages';
-        document.getElementById('controls').classList.toggle('hidden', mode === 'docs' || mode === 'tasks' || (mode === 'screens' && this.screenTab !== 'mockup'));
+        const noZoomMode = mode === 'docs' || mode === 'tasks' || mode === 'assets';
+        document.getElementById('controls').classList.toggle('hidden', noZoomMode || (mode === 'screens' && this.screenTab !== 'mockup'));
         document.getElementById('sub-tabs').classList.toggle('hidden', mode !== 'screens');
         this.buildSidebar();
 
@@ -1423,6 +1650,11 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         } else if (mode === 'tasks') {
           const first = PAYLOAD.tasksIndex?.categories[0]?.tasks[0];
           if (first) this.showTask(first);
+        } else if (mode === 'assets') {
+          const firstPack = PAYLOAD.assetPacks?.[0];
+          const firstSubject = firstPack?.subjects?.[0];
+          if (firstSubject) this.showAsset(firstPack.id + '/' + firstSubject.id);
+          else document.getElementById('content').innerHTML = '<div class="assets-empty">No asset packs found</div>';
         } else {
           const first = PAYLOAD.screens[0]?.id;
           if (first) this.showScreen(first);
@@ -1471,6 +1703,30 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
               btn.dataset.diagramId = id;
               btn.textContent = label;
               btn.onclick = () => this.showDiagram(id);
+              nav.appendChild(btn);
+            });
+          });
+          return;
+        }
+
+        if (this.mode === 'assets') {
+          const packs = PAYLOAD.assetPacks || [];
+          if (packs.length === 0) {
+            nav.innerHTML = '<div class="empty">No asset packs found</div>';
+            return;
+          }
+          packs.forEach((pack) => {
+            const t = document.createElement('div');
+            t.className = 'nav-section-title';
+            t.textContent = pack.title;
+            nav.appendChild(t);
+            pack.subjects.forEach((subj) => {
+              const id = pack.id + '/' + subj.id;
+              const btn = document.createElement('button');
+              btn.className = 'nav-btn';
+              btn.dataset.assetId = id;
+              btn.textContent = subj.title;
+              btn.onclick = () => this.showAsset(id);
               nav.appendChild(btn);
             });
           });
@@ -1645,6 +1901,251 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         content.classList.remove('has-mockup');
         content.innerHTML = '<div class="md-rendered">' + mdToHtml(raw) + '</div>';
         this.attachInternalLinks(content);
+      }
+      stopAnimations() {
+        if (!this._animTimers) return;
+        for (const id of this._animTimers) cancelAnimationFrame(id);
+        this._animTimers = [];
+      }
+      findAssetSubject(id) {
+        if (!id || !PAYLOAD.assetPacks) return null;
+        const slash = id.indexOf('/');
+        if (slash < 0) return null;
+        const packId = id.slice(0, slash);
+        const subjId = id.slice(slash + 1);
+        const pack = PAYLOAD.assetPacks.find((p) => p.id === packId);
+        if (!pack) return null;
+        const subject = pack.subjects.find((s) => s.id === subjId);
+        return subject ? { pack, subject } : null;
+      }
+      showAsset(id) {
+        if (!id) return;
+        this.pushHistory('assets', id);
+        this.showAssetDirect(id);
+      }
+      showAssetDirect(id) {
+        if (!id) return;
+        this.stopAnimations();
+        this.currentId = id;
+        this.cleanupDescription();
+        this.markActive('data-asset-id', id);
+        const found = this.findAssetSubject(id);
+        const content = document.getElementById('content');
+        content.classList.remove('has-mockup');
+        if (!found) {
+          content.innerHTML = '<div class="assets-empty">Asset not found: ' + escHtml(id) + '</div>';
+          return;
+        }
+        const { pack, subject } = found;
+        document.getElementById('title').textContent = subject.title;
+        document.getElementById('subtitle').textContent = 'resources/packs/' + pack.id + '/ - ' + subject.id;
+        const link = document.getElementById('source-link');
+        if (subject.animationPath) {
+          link.href = '../../' + subject.animationPath;
+          link.style.display = 'inline-block';
+          link.textContent = subject.id + '.anim.json';
+        } else {
+          link.style.display = 'none';
+        }
+
+        const parts = [];
+        parts.push('<div class="assets-view">');
+        parts.push('<div class="asset-pack-id">pack: ' + escHtml(pack.id) + ' / subject: ' + escHtml(subject.id) + '</div>');
+
+        const imageCards = [];
+        if (subject.iconDataUrl) {
+          imageCards.push(
+            '<div class="asset-card">' +
+            '<div class="asset-label">Icon</div>' +
+            '<img class="asset-icon-img" src="' + escAttr(subject.iconDataUrl) + '" alt="icon">' +
+            '<div class="asset-path">' + escHtml(subject.iconPath) + '</div>' +
+            '</div>'
+          );
+        }
+        if (subject.portraitDataUrl) {
+          imageCards.push(
+            '<div class="asset-card">' +
+            '<div class="asset-label">Portrait</div>' +
+            '<img class="asset-portrait-img" src="' + escAttr(subject.portraitDataUrl) + '" alt="portrait">' +
+            '<div class="asset-path">' + escHtml(subject.portraitPath) + '</div>' +
+            '</div>'
+          );
+        }
+        if (imageCards.length) {
+          parts.push('<h2>Stills</h2>');
+          parts.push('<div class="asset-row">' + imageCards.join('') + '</div>');
+        }
+
+        let anim = null;
+        if (subject.animationText) {
+          try { anim = JSON.parse(subject.animationText); } catch (_) { anim = null; }
+        }
+        if (anim && anim.sequences) {
+          parts.push('<h2>Animations <button class="anim-json-btn" id="anim-json-btn">View JSON</button></h2>');
+          parts.push('<div class="anim-grid" id="anim-grid">');
+          for (const name of Object.keys(anim.sequences)) {
+            const seq = anim.sequences[name];
+            const fcount = Array.isArray(seq.frames) ? seq.frames.length : 0;
+            const loop = seq.loop ? 'loop' : 'once';
+            parts.push(
+              '<div class="anim-tile">' +
+              '<div class="anim-name">' + escHtml(name) + '</div>' +
+              '<canvas data-seq="' + escAttr(name) + '"></canvas>' +
+              '<div class="anim-meta">' + escHtml(seq.fps + 'fps - ' + fcount + 'f - ' + loop) + '</div>' +
+              '</div>'
+            );
+          }
+          parts.push('</div>');
+        } else if (subject.animationText) {
+          parts.push('<h2>Animation JSON <button class="anim-json-btn" id="anim-json-btn">View JSON</button></h2>');
+          parts.push('<div class="assets-empty">Could not parse anim.json (open the JSON viewer for raw text)</div>');
+        }
+
+        if (subject.spriteDataUrl) {
+          parts.push('<h2>Sprite sheet</h2>');
+          parts.push(
+            '<div class="asset-row">' +
+            '<div class="asset-card">' +
+            '<img class="asset-sprite-img" src="' + escAttr(subject.spriteDataUrl) + '" alt="sprite sheet">' +
+            '<div class="asset-path">' + escHtml(subject.spritePath) + '</div>' +
+            '</div>' +
+            '</div>'
+          );
+        }
+
+        parts.push('</div>');
+        content.innerHTML = parts.join('');
+
+        if (subject.animationText) {
+          const btn = document.getElementById('anim-json-btn');
+          if (btn) btn.onclick = () => this.openCodeModal(subject.animationPath, 'json', subject.animationText);
+        }
+
+        if (anim && anim.sequences && subject.spriteDataUrl) {
+          this.startSequencePlayback(anim, subject.spriteDataUrl);
+        }
+      }
+      buildCompositeQueue(anim, tileName) {
+        // Each tile plays a composite story so motion reads in context:
+        //   idle   → idle (looped)
+        //   move   → idle lead-in + move (×2)
+        //   attack → idle lead-in + attack
+        //   hit    → idle lead-in + hit
+        //   death  → idle lead-in + hit + death
+        // The whole composite then holds and auto-restarts.
+        const queue = [];
+        const seqs = (anim && anim.sequences) || {};
+        const idle = seqs.idle;
+        const IDLE_LEAD_COUNT = 4;
+        const pushSeq = (seq) => {
+          if (!seq || !Array.isArray(seq.frames)) return;
+          const dur = 1000 / Math.max(1, seq.fps || 8);
+          for (const f of seq.frames) queue.push({ frame: f, duration: dur });
+        };
+        const pushIdleLead = () => {
+          if (!idle || !Array.isArray(idle.frames)) return;
+          const dur = 1000 / Math.max(1, idle.fps || 6);
+          const lead = idle.frames.slice(0, IDLE_LEAD_COUNT);
+          for (const f of lead) queue.push({ frame: f, duration: dur });
+        };
+        const main = seqs[tileName];
+        if (!main) return queue;
+        switch (tileName) {
+          case 'idle':
+            pushSeq(main);
+            break;
+          case 'move':
+            pushIdleLead();
+            pushSeq(main);
+            pushSeq(main);
+            break;
+          case 'attack':
+            pushIdleLead();
+            pushSeq(main);
+            break;
+          case 'hit':
+            pushIdleLead();
+            pushSeq(main);
+            break;
+          case 'death':
+            pushIdleLead();
+            if (seqs.hit) pushSeq(seqs.hit);
+            pushSeq(main);
+            break;
+          default:
+            pushSeq(main);
+        }
+        return queue;
+      }
+      startSequencePlayback(anim, spriteDataUrl) {
+        // Viewer plays at a fraction of the canonical fps so motion is inspectable,
+        // and auto-restarts the whole composite after a hold on the final frame.
+        const DISPLAY_FPS_SCALE = 0.5;
+        const RESTART_HOLD_MS = 800;
+        const img = new Image();
+        img.onload = () => {
+          const fw = anim.frameSize?.width || 64;
+          const fh = anim.frameSize?.height || 64;
+          const cols = Math.max(1, Math.floor(img.width / fw));
+          const canvases = document.querySelectorAll('#anim-grid canvas');
+          canvases.forEach((canvas) => {
+            const seqName = canvas.dataset.seq;
+            const queue = this.buildCompositeQueue(anim, seqName);
+            if (queue.length === 0) return;
+            const scale = Math.max(1, Math.min(3, Math.floor(160 / Math.max(fw, fh))));
+            canvas.width = fw;
+            canvas.height = fh;
+            canvas.style.width = (fw * scale) + 'px';
+            canvas.style.height = (fh * scale) + 'px';
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = false;
+            const draw = (f) => {
+              const sx = (f % cols) * fw;
+              const sy = Math.floor(f / cols) * fh;
+              ctx.clearRect(0, 0, fw, fh);
+              ctx.drawImage(img, sx, sy, fw, fh, 0, 0, fw, fh);
+            };
+            let queueIdx = 0;
+            let lastSwap = 0;
+            let holdUntil = 0;
+            draw(queue[0].frame);
+            queueIdx = 1;
+            const tick = (t) => {
+              if (holdUntil) {
+                if (t < holdUntil) {
+                  const idH = requestAnimationFrame(tick);
+                  if (this._animTimers) this._animTimers.push(idH);
+                  return;
+                }
+                holdUntil = 0;
+                queueIdx = 0;
+                draw(queue[0].frame);
+                queueIdx = 1;
+                lastSwap = t;
+                const id0 = requestAnimationFrame(tick);
+                if (this._animTimers) this._animTimers.push(id0);
+                return;
+              }
+              if (!lastSwap) lastSwap = t;
+              if (queueIdx < queue.length) {
+                const prevDur = queue[queueIdx - 1].duration / DISPLAY_FPS_SCALE;
+                if (t - lastSwap >= prevDur) {
+                  lastSwap = t;
+                  draw(queue[queueIdx].frame);
+                  queueIdx++;
+                }
+              } else {
+                holdUntil = t + RESTART_HOLD_MS;
+              }
+              const id = requestAnimationFrame(tick);
+              if (this._animTimers) this._animTimers.push(id);
+            };
+            const startId = requestAnimationFrame(tick);
+            if (!this._animTimers) this._animTimers = [];
+            this._animTimers.push(startId);
+          });
+        };
+        img.src = spriteDataUrl;
       }
       async showDiagram(id) {
         if (!id) return;
@@ -1834,6 +2335,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         content.addEventListener('mousedown', (e) => {
           if (this.mode === 'docs') return;
           if (this.mode === 'tasks') return;
+          if (this.mode === 'assets') return;
           if (this.mode === 'screens' && this.screenTab !== 'mockup') return;
           if (this.mode === 'diagrams' && !e.target.closest('.diagram-viewport')) return;
           const target = this.mode === 'diagrams'
@@ -1859,6 +2361,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         content.addEventListener('wheel', (e) => {
           if (this.mode === 'docs') return;
           if (this.mode === 'tasks') return;
+          if (this.mode === 'assets') return;
           if (this.mode === 'screens' && this.screenTab !== 'mockup') return;
           if (this.mode === 'diagrams' && !e.target.closest('.diagram-viewport')) return;
           e.preventDefault();
@@ -1969,7 +2472,11 @@ async function main() {
   const sourceFiles = await readSourceFiles();
   console.log("  Loaded " + Object.keys(sourceFiles).length + " source files (TS/JS/MJS) for in-wiki viewer");
 
-  const html = buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles });
+  const assetPacks = await readAssetPacks();
+  const totalSubjects = assetPacks.reduce((n, p) => n + p.subjects.length, 0);
+  console.log("  Loaded " + assetPacks.length + " asset pack(s) with " + totalSubjects + " subjects");
+
+  const html = buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks });
   await writeFile(OUTPUT, html, "utf8");
 
   const stats = await stat(OUTPUT);
