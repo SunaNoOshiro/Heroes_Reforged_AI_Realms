@@ -71,6 +71,13 @@
     "tasks:revalidate": "node scripts/tasks.mjs revalidate",
     "tasks:blocked": "node scripts/tasks.mjs blocked",
     "tasks:lint": "node scripts/tasks.mjs lint",
+    "assets:next": "node scripts/assets.mjs next",
+    "assets:done": "node scripts/assets.mjs done",
+    "assets:status": "node scripts/assets.mjs status",
+    "assets:prompt": "node scripts/assets.mjs prompt",
+    "assets:validate": "node scripts/assets.mjs validate",
+    "assets:assemble": "node scripts/assets.mjs assemble",
+    "assets:pick-poses": "node scripts/pick-poses.mjs",
     "audit:docs-loop": "node scripts/audit-docs-loop.mjs",
     "audit:docs-issues": "node scripts/audit-docs-issues.mjs",
     "all": "npm run validate && npm run generate:wiki && npm run generate:task-system-report && npm run test"

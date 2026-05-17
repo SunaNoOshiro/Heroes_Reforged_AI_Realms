@@ -265,7 +265,7 @@ Not specified. No IAM / role / permission model is committed. No "AI gateway has
 Not specified. No `.gitleaks.toml` / `.trufflehog.yml` / pre-commit hook in repo. The `.gitignore` excludes `.env` only by convention via `node_modules/` / `dist/` (it does **not** explicitly list `.env` — see Q617). Cross-ref [docs/archive/readiness-audit/30-dependencies-and-build-pipeline.md](30-dependencies-and-build-pipeline.md) Q641, Q643 (CI secret-scan and pre-commit enforcement also un-answered).
 
 **Evidence:**
-- `/Users/suna_no_oshiro/Documents/fun-gpt/Heroes_Reforged_AI_Realms/.gitignore` (no `.env` line, no `*.pem`, no `*.key`)
+- `.gitignore` (no `.env` line, no `*.pem`, no `*.key`)
 - No `.husky/pre-commit`, no `.github/workflows/secret-scan.yml`
 - [docs/archive/readiness-audit/30-dependencies-and-build-pipeline.md](30-dependencies-and-build-pipeline.md)
 
@@ -332,7 +332,7 @@ Not specified. No build-time-secret list (e.g., source-map upload tokens, teleme
 **Indirectly — and incompletely.** Repo `.gitignore` excludes `node_modules/`, `dist/`, `coverage/`, `.DS_Store`, `*.tsbuildinfo`, `*.crdownload` — it does **not** explicitly list `.env`, `.env.*`, `*.pem`, `*.key`, `secrets.json`, or any other typical secret pattern. A developer who creates a `.env` at repo root would have it untracked only if they remember to add it to `.gitignore` themselves. There is no bundler-side exclusion documented (Vite / Webpack `DefinePlugin` discipline) and no source-archive exclusion (`npm pack` ignore list).
 
 **Evidence:**
-- `/Users/suna_no_oshiro/Documents/fun-gpt/Heroes_Reforged_AI_Realms/.gitignore` (5 patterns; no `.env`)
+- `.gitignore` (5 patterns; no `.env`)
 - No `.npmignore` / `files` field in repo `package.json` audit
 - No `docs/operations/secrets.md`
 

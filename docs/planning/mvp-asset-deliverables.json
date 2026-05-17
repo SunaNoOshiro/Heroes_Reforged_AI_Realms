@@ -1,0 +1,4071 @@
+{
+  "$comment": "MVP asset generation manifest for Heroes Reforged AI Realms. Each entry follows the asset-index.schema.json shape (id/kind/path/sha256). Fields prefixed with _ are GENERATION HINTS for the human/AI producing the file; they are ignored by the runtime (the schema allows additionalProperties). After generating each real binary, recompute its sha256 by running `npm run generate:asset-index` inside the pack root.",
+  "totals": {
+    "packs": 2,
+    "asset_entries": 318,
+    "image_files": 193,
+    "_image_breakdown": {
+      "image": 168,
+      "sprite": 15,
+      "tile": 10
+    },
+    "audio_files": 94,
+    "_audio_breakdown": {
+      "audio_sfx": 87,
+      "music": 4,
+      "ambient": 3
+    },
+    "json_config_files": 31,
+    "_json_breakdown": {
+      "audio_bank": 17,
+      "animation": 14
+    },
+    "music_tracks": 4,
+    "ui_sfx": 10,
+    "ambient_loops": 3
+  },
+  "spec_pinned": {
+    "creature_sprite_px": "96x96 per frame",
+    "hero_portrait_px": "256x256",
+    "building_overlay_px": "192x192",
+    "ability_icon_px": "64x64",
+    "hex_tile_px": "32x32",
+    "atlas_page_max_px": "4096x4096",
+    "anim_max_frames_per_sequence": 32,
+    "audio_max_duration_ms": 60000,
+    "audio_max_channels": 2,
+    "audio_max_sample_rate_hz": 48000,
+    "asset_max_bytes": 33554432,
+    "image_formats_allowed": [
+      "PNG",
+      "WebP"
+    ],
+    "audio_formats_allowed": [
+      "OGG",
+      "MP3"
+    ]
+  },
+  "style_guide": {
+    "$comment": "Single source of truth for art / music / sfx direction. Per-asset _subject blocks describe ONLY what is unique to that asset; everything else (palette, line weight, anchors, sheet layout, music key, sfx mix policy) lives here.",
+    "visual": {
+      "style_anchor": "Hand-painted 2D fantasy sprite with subtle magical signatures — glowing eyes, faint emissive ember-light along weapon edges, armor seams, or runic glyphs. NOT pixel art. NOT 3D-rendered. NOT photorealistic. NOT cell-shaded anime.",
+      "references": [
+        "Late-1990s hand-painted fantasy strategy sprites (creature sprites, town panoramas, hero portraits) — see the baseline corridor in research/deep-research-report.md",
+        "Battle Brothers (overland sprite scale and isometric framing)",
+        "King's Bounty: Legends (hero portraits and ability icons)",
+        "Disciples II (mood, palette weight, dramatic lighting)"
+      ],
+      "line_weight": "subtle dark outline (1-2 px equivalent at native resolution), silhouette edges only — no inked internal detail lines.",
+      "shading": "soft two-tone gradient. Key light from top-left at ~30 degrees. Ambient fill on shadow side, no rim light unless flagged. Highlights warm, shadows cool. Subtle EMISSIVE accents permitted on magical signatures (glowing eyes, weapon edge/rune glow, ember-veins through armor seams, caster aura) — these glow softly outward in a tight halo (1-3 px radius equivalent) without violating the silhouette test.",
+      "anti_aliasing": "soft, not pixel-perfect. Do not posterize. Do not dither.",
+      "background_rule": "all foreground assets (sprites, portraits, icons, map objects) ship with fully transparent alpha. No baked backdrops, no checkerboard, no white fill.",
+      "shadow_rule": "small soft elliptical drop shadow baked into the alpha at the asset's ground anchor. Shadow alpha ~50%, no hard edges. Tiles and panoramas do NOT carry per-asset shadows (the renderer or backdrop owns them).",
+      "facing_rule": "all creature, hero, and map-object sprites drawn FACING RIGHT. The renderer flips horizontally for left-side combat lane or westward map travel.",
+      "silhouette_test": "every creature sprite must be readable as a flat black silhouette at 32x32 zoom. If two units in the same faction read identically as silhouettes, redesign one.",
+      "color_depth": "24-bit RGB + 8-bit alpha (RGBA8888). No indexed palette. WebP lossless is acceptable when smaller than the equivalent PNG.",
+      "consistency_rule": "all 14 units in the Emberwild set must look like the same artist drew them on the same day — same line weight, same shading angle, same palette discipline."
+    },
+    "anchors": {
+      "$comment": "Pixel coordinates (origin top-left, 0-indexed) where the asset's logical pivot sits. The renderer aligns this pixel to the hex center / UI slot center / panorama ground line.",
+      "creature-sprite": {
+        "anchor_px": [
+          48,
+          95
+        ],
+        "rule": "bottom-center of the resolved cell, on the ground line. Pixel coordinates scale with each asset's _cell_dim (defaults to the role dim_px). The painted_cells array carries the exact pixel offsets for the role default; the assembler reprojects them for per-asset overrides."
+      },
+      "unit-portrait": {
+        "anchor_px": [
+          128,
+          128
+        ],
+        "rule": "geometric center of 256x256"
+      },
+      "unit-icon": {
+        "anchor_px": [
+          32,
+          32
+        ],
+        "rule": "center of 64x64"
+      },
+      "hero-portrait": {
+        "anchor_px": [
+          128,
+          128
+        ],
+        "rule": "center"
+      },
+      "hero-mapsprite": {
+        "anchor_px": [
+          32,
+          63
+        ],
+        "rule": "bottom-center"
+      },
+      "building-icon": {
+        "anchor_px": [
+          32,
+          60
+        ],
+        "rule": "near-base center of 64x64 (4 px padding on bottom)"
+      },
+      "building-overlay": {
+        "anchor_px": [
+          96,
+          191
+        ],
+        "rule": "bottom-center; foundation line of building aligns to this row"
+      },
+      "ability-icon": {
+        "anchor_px": [
+          32,
+          32
+        ],
+        "rule": "center"
+      },
+      "spell-icon": {
+        "anchor_px": [
+          32,
+          32
+        ],
+        "rule": "center"
+      },
+      "artifact-icon": {
+        "anchor_px": [
+          32,
+          32
+        ],
+        "rule": "center"
+      },
+      "hex-tile": {
+        "anchor_px": [
+          16,
+          16
+        ],
+        "rule": "center; full-bleed terrain, no transparent margins"
+      },
+      "map-object": {
+        "anchor_px": "bottom-center of asset dim",
+        "rule": "ground line at bottom-center row"
+      },
+      "resource-icon": {
+        "anchor_px": [
+          16,
+          16
+        ],
+        "rule": "center"
+      },
+      "stat-icon": {
+        "anchor_px": [
+          16,
+          16
+        ],
+        "rule": "center"
+      },
+      "status-icon": {
+        "anchor_px": [
+          16,
+          16
+        ],
+        "rule": "center; 80% safe area, alpha edges"
+      },
+      "ui-button": {
+        "anchor_px": [
+          96,
+          24
+        ],
+        "rule": "center of 192x48; consistent across all four states"
+      },
+      "ui-corner": {
+        "anchor_px": "see role spec",
+        "rule": "designed to nest with frame_edge_h/v"
+      },
+      "ui-cursor": {
+        "anchor_px": "arrow (0,0), crosshair (16,16)",
+        "rule": "varies per cursor"
+      },
+      "town-panorama": {
+        "anchor_px": [
+          800,
+          800
+        ],
+        "rule": "ground horizon line at y=800 in a 1600x900 canvas (lower-third)"
+      },
+      "faction-banner": {
+        "anchor_px": [
+          64,
+          64
+        ],
+        "rule": "center"
+      }
+    },
+    "palettes": {
+      "$comment": "Hex codes. Generator should pull from these as the dominant color set; treat as guidance, not a hard quantization.",
+      "emberwild": {
+        "mood": "warm, martial, mystical, glowing-from-within. Heat radiating from cold ash; embers stirring with a will of their own; figures alight from inside as if storing dormant fire-magic.",
+        "primary": [
+          {
+            "name": "ember-orange",
+            "hex": "#F25C29",
+            "use": "glowing embers, fire accents, ability spark"
+          },
+          {
+            "name": "pyre-red",
+            "hex": "#B82800",
+            "use": "deep flame, blood reds, hot iron"
+          },
+          {
+            "name": "charcoal",
+            "hex": "#2A2A30",
+            "use": "ashen skin shadow, dark plate, hood interior"
+          },
+          {
+            "name": "ash-white",
+            "hex": "#E8E0D5",
+            "use": "highlights, bone, dust, pale robe linen"
+          },
+          {
+            "name": "gold",
+            "hex": "#D9A441",
+            "use": "trim, royal accents, banner field, rivets"
+          }
+        ],
+        "secondary": [
+          {
+            "name": "ember-yellow",
+            "hex": "#FFB347",
+            "use": "fire highlight core, sparks"
+          },
+          {
+            "name": "smoke-grey",
+            "hex": "#5A5560",
+            "use": "neutral cloth, leather grain, soot"
+          },
+          {
+            "name": "brick-brown",
+            "hex": "#6B3E2C",
+            "use": "wood, masonry, dried blood"
+          },
+          {
+            "name": "soot-black",
+            "hex": "#14110F",
+            "use": "deep shadow, void inside hoods"
+          }
+        ],
+        "forbidden": "pure saturated cyan, neon green, hot pink, electric purple — anything that breaks the warm/charcoal mood."
+      },
+      "neutral": {
+        "mood": "ground truth palette for shared core assets (terrain, UI chrome, generic map objects).",
+        "primary": [
+          {
+            "name": "stone-grey",
+            "hex": "#7A7670",
+            "use": "rock, generic stone"
+          },
+          {
+            "name": "wood-tan",
+            "hex": "#8B6F47",
+            "use": "wood, rope, neutral structures"
+          },
+          {
+            "name": "parchment",
+            "hex": "#E8DAB8",
+            "use": "UI backgrounds, scrolls, paper"
+          },
+          {
+            "name": "deep-blue",
+            "hex": "#1F3A5F",
+            "use": "UI accent, magic/divine spells, water highlights"
+          },
+          {
+            "name": "moss-green",
+            "hex": "#5A6B3A",
+            "use": "grass, foliage"
+          }
+        ]
+      }
+    },
+    "animation_template": {
+      "$comment": "Default (target tier) 5-sequence template. Frame counts and fps are guidance; hard cap is 32 frames per sequence. Sister tiers minimum_viable_pattern (cheaper) and polish_pattern (richer) below; pick per-unit via the entry's _frame_budget field. The engine is data-driven — each unit's animset.json declares its own frame counts, so a unit can be upgraded from minimum to target later without any engine change.",
+      "sheet_layout": "single PNG. Row 0 = idle (4 frames), row 1 = move (6 frames), row 2 = attack (4 frames), row 3 = hit (2 frames), row 4 = death (4 frames). Cell size = cellW × cellH (default 128×96 from creature-sprite role, per-asset _cell_dim overrides supported). Sheet width = max(frames-per-row) * cellW (= 6 * 128 = 768 by default). Sheet height = 5 * cellH (= 480 by default). Empty cells (e.g. idle has only 4 frames but row is 6 wide) are fully transparent. Frames advance left-to-right within a row.",
+      "sequences": [
+        {
+          "name": "idle",
+          "row": 0,
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "events": [],
+          "pose_intent": "breathing / weight shift only, no locomotion"
+        },
+        {
+          "name": "move",
+          "row": 1,
+          "frames": 6,
+          "fps": 12,
+          "loop": true,
+          "events": [
+            {
+              "frame": 0,
+              "kind": "sound",
+              "ref": "audio:<entity>:footstep"
+            },
+            {
+              "frame": 3,
+              "kind": "sound",
+              "ref": "audio:<entity>:footstep"
+            }
+          ],
+          "pose_intent": "full step cycle: pass-pose / contact / mid-step / pass-pose-mirror / contact-mirror / recover"
+        },
+        {
+          "name": "attack",
+          "row": 2,
+          "frames": 4,
+          "fps": 12,
+          "loop": false,
+          "events": [
+            {
+              "frame": 2,
+              "kind": "damage",
+              "ref": ""
+            },
+            {
+              "frame": 2,
+              "kind": "sound",
+              "ref": "audio:<entity>:attack"
+            }
+          ],
+          "pose_intent": "wind-up / draw / CONTACT (frame 2 must visually land the strike) / follow-through"
+        },
+        {
+          "name": "hit",
+          "row": 3,
+          "frames": 2,
+          "fps": 12,
+          "loop": false,
+          "events": [
+            {
+              "frame": 0,
+              "kind": "sound",
+              "ref": "audio:<entity>:hit"
+            }
+          ],
+          "pose_intent": "recoil impact / settle"
+        },
+        {
+          "name": "death",
+          "row": 4,
+          "frames": 4,
+          "fps": 10,
+          "loop": false,
+          "events": [
+            {
+              "frame": 0,
+              "kind": "sound",
+              "ref": "audio:<entity>:death"
+            }
+          ],
+          "pose_intent": "stagger / knees buckle / fall forward / fallen still"
+        }
+      ],
+      "total_frames_typical": 20,
+      "minimum_viable_pattern": {
+        "$comment": "First-pass minimum. 12 painted cells across the top 2 rows produce 20 played frames. Generated as TWO horizontal strips of 6 poses each via two image_gen calls: strip A = idle + locomotion (cells 0-5, row 0), strip B = combat + death (cells 6-11, row 1). Strip B is generated with strip A as a visual reference so the character is identical across both strips. Rows 2-4 stay transparent and can be painted later to upgrade to target tier.",
+        "unique_painted_cells": 12,
+        "total_played_frames": 20,
+        "sheet_layout": "Sheet is (cols × cellW) by (rows × cellH); for the creature-sprite role default the grid is 6 columns × 5 rows of 128x96 cells (768x480 sheet). The top TWO rows are painted (cells 0-11 in a 6x2 grid). Rows 2-4 stay fully transparent. Per-asset _cell_dim overrides rescale the whole sheet proportionally.",
+        "grid_indexing": "Row-major from top-left. Each cell is cellW x cellH (default 128x96 from creature-sprite role; per-asset _cell_dim overrides). Row 0 cells 0-5: pixel x = 0, cellW, 2*cellW, 3*cellW, 4*cellW, 5*cellW. Row 1 cells 6-11: same x sequence, y = cellH. The painted_cells array below lists the exact pixel offsets at the role default; the assembler recomputes them when an override applies.",
+        "generation_strategy": "Two image_gen calls per unit. STRIP A (call 1) generates the 6 idle / locomotion poses (cells 0-5) as one horizontal image at the widest aspect the model allows (3:1 is the gpt-image-2 ceiling, so size=3072x1024 or 2496x832). STRIP B (call 2) generates the 6 combat / death poses (cells 6-11) — and MUST pass strip A as a visual reference (via the built-in view_image tool, --cref, or IP-Adapter input) so the character is identical: same face, body, armor, weapon, palette, scale, lighting. After both strips are chroma-keyed, `assets:assemble --strip-a=A.png --strip-b=B.png` slices each into 6 cells and composites all 12 into the sheet.",
+        "strip_a_purpose": "Idle and locomotion poses. Character is alive and upright across all 6 cells. Easier for the AI to maintain consistency since all 6 poses share a common 'standing-and-walking' context.",
+        "strip_b_purpose": "Combat and death poses. Character is fighting or dying. Generated with strip A as visual reference so the IDENTITY matches even though the body states differ dramatically.",
+        "painted_cells": [
+          {
+            "index": 0,
+            "strip": "A",
+            "pixel_offset": "(0, 0)",
+            "intent": "idle A — relaxed standing pose",
+            "ai_pose_directive": "Standing relaxed. Weight evenly on both feet. Weapon lowered along the body. Head facing slightly forward. Calm and alert. The pose this character spends the most time in."
+          },
+          {
+            "index": 1,
+            "strip": "A",
+            "pixel_offset": "(128, 0)",
+            "intent": "idle B — subtle breath variation",
+            "ai_pose_directive": "Same standing position as idle A, but weight subtly shifted to one foot. Slight head tilt OR weapon hand rotated a few degrees. Reads as 'breathing' when alternated with idle A."
+          },
+          {
+            "index": 2,
+            "strip": "A",
+            "pixel_offset": "(256, 0)",
+            "intent": "stride A — left foot forward",
+            "ai_pose_directive": "Mid-step walking, body angled slightly forward. LEFT foot planted forward, RIGHT foot pushing off behind. Weapon arm swings opposite to the leading foot (right arm forward, left arm trailing). Reads as 'walking, left foot leading'."
+          },
+          {
+            "index": 3,
+            "strip": "A",
+            "pixel_offset": "(384, 0)",
+            "intent": "stride B — right foot forward (mirror)",
+            "ai_pose_directive": "Mirror of stride A. RIGHT foot planted forward, LEFT foot pushing off behind. Weapon arm mirror: left arm forward, right arm trailing. Reads as 'walking, right foot leading'."
+          },
+          {
+            "index": 4,
+            "strip": "A",
+            "pixel_offset": "(512, 0)",
+            "intent": "passing pose — transitional mid-step",
+            "ai_pose_directive": "Transitional walking pose between strides. Both feet close together — one rising, the other just landing. Body at the LOWEST point of the step cycle (slight knee bend). Weapon held neutral."
+          },
+          {
+            "index": 5,
+            "strip": "A",
+            "pixel_offset": "(640, 0)",
+            "intent": "contact pose — foot landing",
+            "ai_pose_directive": "The instant a forward foot just lands. Body weight transferring DOWN, knee slightly bent on the landing leg. Weapon arm neutral. Reads as 'just landed a step', distinct from passing pose by the impact intent."
+          },
+          {
+            "index": 6,
+            "strip": "B",
+            "pixel_offset": "(0, 96)",
+            "intent": "attack windup — weapon drawn back",
+            "ai_pose_directive": "Weapon drawn FULLY back, body coiled. Front foot planted, rear leg pushing forward. Weapon arm at the far back of its swing arc. Reads as 'about to strike'."
+          },
+          {
+            "index": 7,
+            "strip": "B",
+            "pixel_offset": "(128, 96)",
+            "intent": "attack contact — strike landing (damage frame)",
+            "ai_pose_directive": "STRIKE LANDING. Weapon at the moment of impact, arm fully extended forward. Body weight transferring forward, lead foot planted hard. The damage event in the attack sequence fires on THIS cell — this is the visual hit."
+          },
+          {
+            "index": 8,
+            "strip": "B",
+            "pixel_offset": "(256, 96)",
+            "intent": "attack recover — follow-through",
+            "ai_pose_directive": "Follow-through. Weapon swept past the target, arm extended past the body. Body slightly off-balance, weight shifting back toward neutral. Reads as 'just struck, recovering'."
+          },
+          {
+            "index": 9,
+            "strip": "B",
+            "pixel_offset": "(384, 96)",
+            "intent": "hit recoil — body twisted by impact",
+            "ai_pose_directive": "Body twisted away from impact, shoulder back, free arm reflexively raised, head jerked aside. Still standing but staggered. Reads as 'taking damage'."
+          },
+          {
+            "index": 10,
+            "strip": "B",
+            "pixel_offset": "(512, 96)",
+            "intent": "death falling — mid-collapse",
+            "ai_pose_directive": "Knees buckling, body pitching forward, weapon dropping from hand. Still upright but visibly collapsing. The instant of dying."
+          },
+          {
+            "index": 11,
+            "strip": "B",
+            "pixel_offset": "(640, 96)",
+            "intent": "death lying — final resting pose",
+            "ai_pose_directive": "Body fully on the ground, lying still, weapon dropped beside the body. Hood may have fallen back. The final resting pose."
+          }
+        ],
+        "sequences": [
+          {
+            "name": "idle",
+            "frames": [
+              0,
+              1,
+              0,
+              1
+            ],
+            "fps": 6,
+            "loop": true,
+            "events": [],
+            "intent": "alternates idle A and B — 4 played frames, 2 unique cells (from strip A)"
+          },
+          {
+            "name": "move",
+            "frames": [
+              2,
+              4,
+              3,
+              5,
+              2,
+              4
+            ],
+            "fps": 10,
+            "loop": true,
+            "events": [
+              {
+                "frame": 0,
+                "kind": "sound",
+                "ref": "audio:<entity>:footstep"
+              },
+              {
+                "frame": 2,
+                "kind": "sound",
+                "ref": "audio:<entity>:footstep"
+              }
+            ],
+            "intent": "stride A / pass / stride B / contact / stride A / pass — 6 played frames, 4 unique cells (all from strip A). Full walk cycle with footstep sounds on each stride frame."
+          },
+          {
+            "name": "attack",
+            "frames": [
+              6,
+              7,
+              7,
+              8
+            ],
+            "fps": 12,
+            "loop": false,
+            "events": [
+              {
+                "frame": 1,
+                "kind": "damage",
+                "ref": ""
+              },
+              {
+                "frame": 1,
+                "kind": "sound",
+                "ref": "audio:<entity>:attack"
+              }
+            ],
+            "intent": "windup / CONTACT (hold) / recover — 4 played frames, 3 unique cells (all from strip B). Damage event lands on frame 1 (cell 7, the contact pose)."
+          },
+          {
+            "name": "hit",
+            "frames": [
+              9,
+              0
+            ],
+            "fps": 12,
+            "loop": false,
+            "events": [
+              {
+                "frame": 0,
+                "kind": "sound",
+                "ref": "audio:<entity>:hit"
+              }
+            ],
+            "intent": "recoil then back to idle. 2 played frames, 2 cells: one new (9, from strip B) plus reused idle A (0, from strip A)."
+          },
+          {
+            "name": "death",
+            "frames": [
+              10,
+              11,
+              11,
+              11
+            ],
+            "fps": 10,
+            "loop": false,
+            "events": [
+              {
+                "frame": 1,
+                "kind": "sound",
+                "ref": "audio:<entity>:death"
+              }
+            ],
+            "intent": "fall / settle / hold / hold — 4 played frames, 2 cells (10 and 11, both from strip B)."
+          }
+        ],
+        "upgrade_path": "To move from minimum (12 cells across top 2 rows) to target (20+ cells across all 5 rows): paint additional cells at currently-unused grid positions (cells 12-29 in rows 2-4) and extend the unit's animset.json sequence.frames[] arrays to reference the new indices. The engine plays whatever the JSON declares — no code change, no schema change, saves and replays remain compatible."
+      },
+      "polish_pattern": {
+        "$comment": "Lavish tier. Hero / signature units only. Up to 32 frames per sequence (the engine cap from validate-animation-budgets.mjs). Use the target sheet layout but extend any row as needed; for sequences > 6 frames, expand sheet width accordingly (e.g. an 8-frame attack row → sheet width 8*96 = 768 px).",
+        "guidance": "Pick this only for units that carry visual weight in long battles — top-tier creatures (Phoenix), hero portraits with animated paperdolls, or VFX-heavy casters (Fireshaper). Cost-benefit: a polish-tier unit costs ~3x the painted cells of a target-tier unit and ~7x a minimum-tier unit.",
+        "suggested_sequence_lengths": {
+          "idle": 8,
+          "move": 8,
+          "attack": 8,
+          "hit": 4,
+          "death": 8
+        },
+        "total_frames_typical": 36,
+        "added_sequences_optional": [
+          {
+            "name": "casting",
+            "purpose": "for casters: spell wind-up / channel pose. Engine plays via sound-set keys like 'unit.<id>.casting'."
+          },
+          {
+            "name": "defending",
+            "purpose": "for shielded units (Warden line): a held block pose, separate from idle."
+          },
+          {
+            "name": "special",
+            "purpose": "for signature abilities (Phoenix rebirth visual, Cinder Knight charge bonus)."
+          }
+        ]
+      }
+    },
+    "roles": {
+      "creature-sprite": {
+        "dim_px": "128x96 per frame",
+        "sheet_dim_px": "768x480",
+        "format": "PNG (alpha) or WebP lossless",
+        "uses_animation_template": true,
+        "transparent_bg": true,
+        "baked_shadow": true,
+        "facing": "right"
+      },
+      "unit-portrait": {
+        "dim_px": "256x256",
+        "format": "PNG (alpha)",
+        "framing": "shoulders-up, 3/4 view (left or right), head fills upper third, eyes ~y=96",
+        "background": "warm radial gradient (ember-orange to charcoal) baked OR fully transparent; choose consistently per faction. Emberwild ships with baked gradient.",
+        "border": "no baked border; UI chrome adds the gold frame at render time"
+      },
+      "unit-icon": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "stylized silhouette or symbolic representation of the unit; readable at thumbnail size. Full-figure portrait detail is too noisy here.",
+        "background": "transparent",
+        "border": "none"
+      },
+      "hero-portrait": {
+        "dim_px": "256x256",
+        "format": "PNG (alpha)",
+        "framing": "shoulders-up, 3/4 view, confident or contemplative expression per character",
+        "background": "warm radial gradient matching faction palette",
+        "border": "none"
+      },
+      "hero-mapsprite": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "top-down 3/4 view, single direction (renderer rotates by movement vector), readable at adventure-map zoom",
+        "transparent_bg": true,
+        "baked_shadow": true
+      },
+      "building-icon": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "isometric 3/4 view of the building, 4 px padding all sides",
+        "transparent_bg": true,
+        "baked_shadow": "small drop at base"
+      },
+      "building-overlay": {
+        "dim_px": "192x192",
+        "format": "PNG (alpha)",
+        "framing": "isometric 3/4 view, foundation line at bottom-center, sits on top of the town panorama",
+        "transparent_bg": true,
+        "baked_shadow": "soft, alpha 50%, at base only"
+      },
+      "ability-icon": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "iconographic — bold central symbol, faction-tinted border optional, readable at thumbnail size",
+        "transparent_bg": true,
+        "style": "NOT photographic. Solid graphic forms."
+      },
+      "spell-icon": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "same as ability-icon; element color signature dominates (fire = orange-red, divine = gold-white, ice = blue-white, dark = purple-black)",
+        "transparent_bg": true
+      },
+      "artifact-icon": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "centered object, full silhouette visible, magical glow only on truly powerful items",
+        "transparent_bg": true
+      },
+      "hex-tile": {
+        "dim_px": "32x32",
+        "format": "PNG (no alpha — solid full-bleed; the renderer masks to hex shape)",
+        "tileability": "must tile seamlessly along all 6 hex neighbours when same-terrain hexes are placed adjacent. Avoid centered hero features that would visibly repeat. Edge color and luminance must match the canonical tile of the same terrain (variance ≤ 10% per channel).",
+        "transparent_bg": false,
+        "no_shadow": true
+      },
+      "map-object": {
+        "dim_px_typical": "32x32 (small resource piles), 64x64 (mines, shrines, dwellings)",
+        "format": "PNG (alpha)",
+        "framing": "isometric 3/4 view, bottom-center anchor",
+        "transparent_bg": true,
+        "baked_shadow": true
+      },
+      "resource-icon": {
+        "dim_px": "32x32",
+        "format": "PNG (alpha)",
+        "framing": "centered symbolic object (coin, log, ore chunk, crystal), bold and readable",
+        "transparent_bg": true
+      },
+      "stat-icon": {
+        "dim_px": "32x32",
+        "format": "PNG (alpha)",
+        "framing": "centered symbol; designed to overlay UI panel chrome",
+        "transparent_bg": true
+      },
+      "status-icon": {
+        "dim_px": "32x32",
+        "format": "PNG (alpha)",
+        "framing": "small symbolic indicator designed to overlay a unit sprite in combat — keep within an 80% center safe area, soft alpha edges",
+        "transparent_bg": true
+      },
+      "ui-button": {
+        "dim_px": "192x48",
+        "format": "PNG (alpha)",
+        "framing": "horizontal button with gold border and parchment fill",
+        "states_required": [
+          "normal",
+          "hover",
+          "pressed",
+          "disabled"
+        ],
+        "consistency_rule": "all four state PNGs must overlay pixel-perfectly — only color / glow / inset change"
+      },
+      "ui-corner": {
+        "dim_px": "64x64",
+        "format": "PNG (alpha)",
+        "framing": "ornate gold corner, designed to nest with frame_edge_h and frame_edge_v at the same line weight"
+      },
+      "ui-edge": {
+        "dim_px": "64x16 (horizontal) or 16x64 (vertical)",
+        "format": "PNG (alpha)",
+        "tileability": "must tile seamlessly along its long axis; short-axis matches the corner thickness exactly"
+      },
+      "ui-tile": {
+        "dim_px": "256x256",
+        "format": "PNG (alpha)",
+        "tileability": "must tile seamlessly in both X and Y — no centered features"
+      },
+      "ui-cursor": {
+        "dim_px": "32x32",
+        "format": "PNG (alpha)",
+        "anchor_rule": "depends on cursor purpose (see anchors block)"
+      },
+      "town-panorama": {
+        "dim_px": "1600x900",
+        "format": "PNG or WebP (no alpha required)",
+        "framing": "16:9 environmental painting (sky + ground + distant landscape). Specific building overlays are placed on top by the renderer.",
+        "negative_space": "leave the lower-left ~33% of the canvas low-detail — building overlays occupy that zone. Right side and upper sky may hold landmark/atmosphere.",
+        "lighting": "warm late-afternoon for Emberwild (low sun, long shadows, ember haze in middle distance)"
+      },
+      "screen-backdrop": {
+        "dim_px": "1920x1080",
+        "format": "PNG or WebP (no alpha required)",
+        "framing": "16:9 painting. 1600x900 safe zone in center; outer 160 px each side may be cropped at narrower aspect ratios.",
+        "negative_space": "varies by screen (main menu reserves top-center for logo; new-game reserves center for setup panel; save/load reserves center-third for slot list — see per-asset _subject)"
+      },
+      "screen-frame": {
+        "dim_px": "1920x1080",
+        "format": "PNG (alpha)",
+        "framing": "UI chrome overlay only — center fully transparent so gameplay renders through. Frame fills edges and corner panels.",
+        "transparent_bg": "center transparent, chrome opaque"
+      },
+      "faction-banner": {
+        "dim_px": "128x128",
+        "format": "PNG (alpha)",
+        "framing": "centered heraldic crest, bold silhouette, no inner text",
+        "transparent_bg": true
+      }
+    },
+    "music": {
+      "global": {
+        "instrumentation": "orchestral medieval-fantasy ensemble — strings, brass, woodwinds, low percussion, choir on key moments. NO synthesizers. NO electric instruments. NO modern drum kit.",
+        "tempo_range_bpm": "60 to 110",
+        "key_target": "minor keys for tension / combat / mystery (A minor, D minor, E minor). Major keys reserved for victory and main menu (C major, G major).",
+        "loop_technique": "seamless. Composer must compose with the loop point in mind — first and last samples at near-zero amplitude, harmonic state identical at start and end. Cross-fade is NOT acceptable as a substitute.",
+        "loudness_target": "-16 LUFS integrated, -1 dBTP true peak (broadcast-friendly).",
+        "stereo": "stereo, 2 channels.",
+        "sample_rate_hz": 44100,
+        "format": "OGG Vorbis quality 6 (~192 kbps VBR). MP3 320 kbps acceptable. OGG strongly preferred.",
+        "max_duration_s": 60,
+        "silence_padding": "trim leading silence to < 50 ms. Trailing silence baked into the loop-point composition, not appended."
+      },
+      "per_track_intent": {
+        "music:menu:main": {
+          "mood": "hopeful but martial",
+          "tempo_bpm": 75,
+          "key": "A minor",
+          "lead": "horns over sustained strings",
+          "structure": "8-bar intro -> 16-bar A theme -> 8-bar bridge -> reprise -> seamless return to intro",
+          "reference": "baseline-corridor main-menu theme — hopeful fanfare over a martial pulse"
+        },
+        "music:world:ambient": {
+          "mood": "exploration, gentle wonder",
+          "tempo_bpm": 65,
+          "key": "C major / A minor modal",
+          "lead": "flute or recorder",
+          "structure": "drifting, no strong downbeat, evolving harmony",
+          "reference": "baseline-corridor overland-grass mood — pastoral, unhurried"
+        },
+        "music:combat:generic": {
+          "mood": "driving, dangerous",
+          "tempo_bpm": 105,
+          "key": "D minor",
+          "lead": "low strings + brass + timpani",
+          "structure": "no melodic resolution — must loop intensely for an unknown number of turns",
+          "reference": "baseline-corridor combat loop — tension without resolution"
+        },
+        "music:town:emberwild": {
+          "mood": "warm martial pride, ember-glow",
+          "tempo_bpm": 85,
+          "key": "A minor with C-major lift on chorus",
+          "lead": "brass leads, low choir on chorus",
+          "structure": "verse-chorus, flame motif in bass",
+          "reference": "baseline-corridor castle-town theme crossed with Disciples II Empire pride-and-fire"
+        }
+      }
+    },
+    "audio_sfx": {
+      "global": {
+        "style": "realistic foley first; subtle magical sweetener only where the asset is overtly magical (spell impacts, hero level-up).",
+        "synthesis": "NO heavy synth presets. NO 808 drums. NO modern game-engine reverb tails.",
+        "channels": "mono for unit / spell click / UI clicks. Stereo for stingers, ambients, victory/defeat fanfares.",
+        "sample_rate_hz": 44100,
+        "format": "OGG Vorbis quality 5 (~160 kbps VBR).",
+        "peak_dBFS": "-3 dBTP (SFX may be punchy).",
+        "max_duration_ms": 60000,
+        "silence_padding": "trim leading and trailing silence to < 50 ms. SFX must start within the first 20 ms.",
+        "consistency_rule": "all unit attack / hit / death sounds for a single faction should feel like the same Foley artist recorded them — same room tone, same mic distance."
+      },
+      "ambient_loops": {
+        "loop_technique": "same seamless rule as music. No click at the loop boundary.",
+        "duration_s_typical": 30
+      }
+    },
+    "prompt_template": {
+      "$comment": "Template strings the assets:prompt script assembles when emitting a generation prompt. {role}, {palette}, {subject}, {framing}, {desc}, {notes} are placeholders the script fills from the entry.",
+      "visual_prefix": "Hand-painted 2D fantasy art in the baseline-corridor style: late-1990s hand-painted fantasy strategy sprite work crossed with Battle Brothers, with a mystical undertone. Soft two-tone shading, key light from top-left, subtle dark outline on silhouettes only, no rim light. Every figure carries subtle magical signatures: glowing eyes (warm ember-orange or pyre-red inner light); soft emissive accents along weapon edges, armor seams, runic etchings, or rivets; 2-4 floating embers/sparks/ash-flakes near the figure during movement, attack, or hit (never a cluttered field). Magical accents are SMALL — they punctuate the silhouette without overwhelming it. Mood is storied, mystical, dramatically lit; not raw foundry industrial. Full alpha transparent background (no baked backdrop unless specified). High silhouette readability.",
+      "visual_suffix": "Single asset, no scene clutter. Style must be consistent with the rest of the set. Drawn facing right (renderer flips for left). Anchor at the position defined by the role.",
+      "music_prefix": "Orchestral medieval fantasy. Real instruments — strings, brass, woodwinds, choir, low percussion. No synthesizers, no electronic instruments, no modern drums.",
+      "music_suffix": "Seamless loop: start and end on the same harmonic state at near-zero amplitude. Stereo, 44.1 kHz, OGG Vorbis quality 6.",
+      "sfx_prefix": "Realistic foley. Mono unless flagged stereo. No heavy reverb tail, no synth presets.",
+      "sfx_suffix": "Trim leading silence under 50 ms. SFX must start within the first 20 ms. 44.1 kHz, OGG Vorbis quality 5."
+    },
+    "magical_signature": {
+      "$comment": "Shared magical visual cues every faction unit carries. Not all signatures fire on every unit — the AI picks 1-3 per silhouette depending on rank, role, and pose. These are EMISSIVE accents on the character, NEVER baked rim light or background haze.",
+      "glow_emanation": "Eyes glow with warm ember-orange (#F25C29) or pyre-red (#B82800) inner light. Subtle, not piercing — visible at 96px zoom, readable at 32px.",
+      "weapon_glow": "Edge or runic surface of metal weapons glows faintly orange — a 1-3 px halo equivalent along the cutting edge or rune-line. Casters's staves glow at the head, not along the shaft.",
+      "armor_etchings": "Heavy armor and shields carry softly-glowing runic glyphs or ember-veins along seams. Light leaks through cracks in the plate as if a slow forge burns inside the wearer.",
+      "trailing_motes": "Floating ember-motes or ash-flakes drift near the figure during movement, attack, or hit poses. Use sparingly — 2-4 motes per pose max, never a cluttered field. Death poses may carry a single fading ember.",
+      "caster_aura": "Mages, binders, and shapers carry a faint warm halo (gentle radiance around the head or extended hand), invisible to the silhouette test but readable up close. Caster staves/foci may carry visible runic motes.",
+      "rank_intensity": "Magical signatures scale with rank: scouts and basic units carry one signature (usually eyes). Knights and captains carry two (eyes + weapon glow OR armor etchings). Phoenix-tier carries all four, full magical raiment."
+    }
+  },
+  "packs": [
+    {
+      "packId": "emberwild_faction",
+      "schemaVersion": 1,
+      "pathScheme": "pack-relative",
+      "_summary": "Single faction pack shipped in MVP. Fire/ash theme. Palette: deep charcoal greys, ember orange, pyre red, ash white, gold accents.",
+      "_defaults": {
+        "_palette": "emberwild",
+        "_faction_name": "Emberwild"
+      },
+      "assets": [
+        {
+          "id": "unit:ash_scout:sprite",
+          "kind": "image",
+          "path": "assets/sprites/ash-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 1,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Ash Scout",
+            "archetype": "humanoid light scout, lithe ~5'6\", agile",
+            "physique": "slim athletic build, lean muscle",
+            "skin": "ashen grey with warm undertone",
+            "hair_eyes": "pale charcoal wisps under hood, amber eyes",
+            "wardrobe": "scorched dark leather jerkin over coarse tunic, sand-coloured hood pulled low, dark trousers, linen-wrapped boots",
+            "weapons": "short curved falchion in right hand, dagger at belt",
+            "accessories": "small ember pendant at collar (single warm spark), worn forearm bracers",
+            "pose_idle": "alert crouch, weight on rear foot, blade lowered along thigh, head scanning",
+            "pose_attack_contact": "blade swept across at full reach, body twisted into the strike, faint ember spark at blade edge (frame 2)",
+            "pose_hit": "shoulder back, free arm raised reflexively, head jerked aside",
+            "pose_death": "shoulders forward, knees buckling, blade dropping from hand",
+            "personality": "watchful, tense, low-profile",
+            "signature_detail": "ember pendant glows warm at collar even in shadow"
+          },
+          "_desc": "T1 base. Lithe scout in scorched leathers, ashy grey skin, short curved blade, sand-coloured hood. Pose: alert, blade lowered.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:ash_scout:portrait",
+          "kind": "image",
+          "path": "assets/portraits/ash-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256",
+          "_desc": "Head & shoulders of ash_scout. Hood up, faint ember reflection in eyes."
+        },
+        {
+          "id": "unit:ash_scout:icon",
+          "kind": "image",
+          "path": "assets/icons/units/ash-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of ash_scout, faction crest framing."
+        },
+        {
+          "id": "unit:ash_scout:animset",
+          "kind": "animation",
+          "path": "animations/ash-scout.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:ash_scout:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/ash-scout.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank",
+          "_events": [
+            "unit.ash_scout.attack",
+            "unit.ash_scout.hit",
+            "unit.ash_scout.death",
+            "unit.ash_scout.move_footstep"
+          ]
+        },
+        {
+          "id": "audio:ash_scout:attack",
+          "kind": "audio",
+          "path": "audio/units/ash-scout-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 800,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Light blade swish + soft grunt."
+        },
+        {
+          "id": "audio:ash_scout:hit",
+          "kind": "audio",
+          "path": "audio/units/ash-scout-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Sharp inhale + leather creak."
+        },
+        {
+          "id": "audio:ash_scout:death",
+          "kind": "audio",
+          "path": "audio/units/ash-scout-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Body fall + dying breath, ember crackle tail."
+        },
+        {
+          "id": "audio:ash_scout:footstep",
+          "kind": "audio",
+          "path": "audio/units/ash-scout-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Soft boot on ash/gravel."
+        },
+        {
+          "id": "unit:cinder_scout:sprite",
+          "kind": "image",
+          "path": "assets/sprites/cinder-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 1,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Cinder Scout",
+            "archetype": "humanoid upgraded scout, same silhouette as ash_scout",
+            "physique": "same as ash_scout",
+            "skin": "ashen grey, slightly warmer from internal ember veins",
+            "hair_eyes": "same wisps, amber eyes with subtle glow",
+            "wardrobe": "same scout outfit trimmed with thin gold studs, hood hem embroidered with ember rune, blade hilt wrapped in gold cord",
+            "weapons": "same falchion but edge has continuous ember-vein glow, second dagger added",
+            "accessories": "gold-and-ember medallion at collar, gold studs on bracers",
+            "pose_idle": "same as ash_scout, blade edge glows faintly",
+            "pose_attack_contact": "blade swung, trail of ember sparks following the arc (frame 2)",
+            "pose_hit": "same as ash_scout",
+            "pose_death": "same as ash_scout, embers dispersing from blade as it falls",
+            "personality": "more confident, slightly arrogant carriage",
+            "signature_detail": "continuous ember-vein glow along blade edge, visible in every frame"
+          },
+          "_desc": "T1 upgrade. Same silhouette as ash_scout but glowing ember veins on cloak hem and blade edge, gold studs.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:cinder_scout:portrait",
+          "kind": "image",
+          "path": "assets/portraits/cinder-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256",
+          "_desc": "Portrait variant of cinder_scout. Embered weapon visible at shoulder."
+        },
+        {
+          "id": "unit:cinder_scout:icon",
+          "kind": "image",
+          "path": "assets/icons/units/cinder-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:cinder_scout:animset",
+          "kind": "animation",
+          "path": "animations/cinder-scout.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:cinder_scout:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/cinder-scout.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:cinder_scout:attack",
+          "kind": "audio",
+          "path": "audio/units/cinder-scout-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 800,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Blade swish + faint ember sizzle."
+        },
+        {
+          "id": "audio:cinder_scout:hit",
+          "kind": "audio",
+          "path": "audio/units/cinder-scout-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:cinder_scout:death",
+          "kind": "audio",
+          "path": "audio/units/cinder-scout-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:cinder_scout:footstep",
+          "kind": "audio",
+          "path": "audio/units/cinder-scout-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:ash_hound:sprite",
+          "kind": "image",
+          "path": "assets/sprites/ash-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 2,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Ash Hound",
+            "archetype": "wolf-sized quadruped beast, predator",
+            "physique": "lean wolf body ~3' at shoulder, ribs visible, powerful jaws",
+            "skin": "charcoal fur with patches of ash-grey underbelly",
+            "hair_eyes": "short coarse fur, amber-ember glowing eyes",
+            "wardrobe": "none",
+            "weapons": "fangs and claws",
+            "accessories": "iron collar with ember-rune branded tag",
+            "pose_idle": "low crouch, head turned slightly aside, ears forward",
+            "pose_attack_contact": "mid-leap, jaws open wide, body fully extended, front paws contacting prey (frame 2)",
+            "pose_hit": "head jerked back, body twisting away",
+            "pose_death": "forelegs collapsed, body slumping forward, head down",
+            "personality": "aggressive, pack-instinctive predator",
+            "signature_detail": "amber eyes glow even in death-frame; iron-rune collar tag always visible"
+          },
+          "_desc": "T2 base. Wolf-sized beast, charcoal fur, ember-glow eyes, fangs bared."
+        },
+        {
+          "id": "unit:ash_hound:portrait",
+          "kind": "image",
+          "path": "assets/portraits/ash-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:ash_hound:icon",
+          "kind": "image",
+          "path": "assets/icons/units/ash-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:ash_hound:animset",
+          "kind": "animation",
+          "path": "animations/ash-hound.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:ash_hound:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/ash-hound.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:ash_hound:attack",
+          "kind": "audio",
+          "path": "audio/units/ash-hound-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 600,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Snarl + bite."
+        },
+        {
+          "id": "audio:ash_hound:hit",
+          "kind": "audio",
+          "path": "audio/units/ash-hound-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Yelp."
+        },
+        {
+          "id": "audio:ash_hound:death",
+          "kind": "audio",
+          "path": "audio/units/ash-hound-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Whimper + collapse."
+        },
+        {
+          "id": "audio:ash_hound:footstep",
+          "kind": "audio",
+          "path": "audio/units/ash-hound-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 250,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Padded paws on ash."
+        },
+        {
+          "id": "unit:pyre_hound:sprite",
+          "kind": "image",
+          "path": "assets/sprites/pyre-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 2,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Pyre Hound",
+            "archetype": "ash_hound variant with active flame manifestation",
+            "physique": "same wolf body as ash_hound",
+            "skin": "charcoal fur with continuous flames erupting along spine and tail tip",
+            "hair_eyes": "fur on back appears scorched/smoking, molten-gold eyes",
+            "wardrobe": "none",
+            "weapons": "fangs and claws, fangs faintly glowing with internal heat",
+            "accessories": "same iron-rune collar but the rune is actively glowing",
+            "pose_idle": "same crouch as ash_hound, spine flames flickering",
+            "pose_attack_contact": "leap with full flame burst from spine, contact leaves heat-distortion trail (frame 2)",
+            "pose_hit": "same recoil as ash_hound, flames briefly disturbed",
+            "pose_death": "body collapses, flames dying down to embers in final frame",
+            "personality": "same predator with elemental aggression, fiercer",
+            "signature_detail": "continuous spine-flame motion across ALL frames"
+          },
+          "_desc": "T2 upgrade. Hound with flames erupting along spine and tail tip; eyes molten gold."
+        },
+        {
+          "id": "unit:pyre_hound:portrait",
+          "kind": "image",
+          "path": "assets/portraits/pyre-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:pyre_hound:icon",
+          "kind": "image",
+          "path": "assets/icons/units/pyre-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:pyre_hound:animset",
+          "kind": "animation",
+          "path": "animations/pyre-hound.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:pyre_hound:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/pyre-hound.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:pyre_hound:attack",
+          "kind": "audio",
+          "path": "audio/units/pyre-hound-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 700,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Snarl + fire whoosh."
+        },
+        {
+          "id": "audio:pyre_hound:hit",
+          "kind": "audio",
+          "path": "audio/units/pyre-hound-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:pyre_hound:death",
+          "kind": "audio",
+          "path": "audio/units/pyre-hound-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1600,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:pyre_hound:footstep",
+          "kind": "audio",
+          "path": "audio/units/pyre-hound-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 250,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Padded paw + tiny ember pop."
+        },
+        {
+          "id": "unit:ember_archer:sprite",
+          "kind": "image",
+          "path": "assets/sprites/ember-archer.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 3,
+          "_dim": "96x96",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Ember Archer",
+            "archetype": "humanoid ranged combatant",
+            "physique": "medium build ~5'8\", upright archer stance",
+            "skin": "light brown weathered, faint warmth",
+            "hair_eyes": "dark hair under hood, sharp focused eyes",
+            "wardrobe": "red-orange leather lamellar armor, dark hood, leather quiver on back, fingerless archery gloves",
+            "weapons": "recurve bow drawn with burning arrow nocked",
+            "accessories": "bracer on left forearm, leather hip-pouch for fire-resin pots",
+            "pose_idle": "standing, bow lowered, weight on back foot, alert gaze forward",
+            "pose_attack_contact": "bow fully drawn, arrow at full extension just leaving the bowstring, flame trailing arrow tip (frame 2)",
+            "pose_hit": "shoulder twisted, free hand reflexively raised",
+            "pose_death": "bow dropping from hand, body falling forward",
+            "personality": "precise, patient hunter",
+            "signature_detail": "arrow tip always shows visible flame (never extinguished, in every frame)"
+          },
+          "_desc": "T3 base. Hooded archer, red-orange leathers, recurve bow, burning arrow nocked.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:ember_archer:portrait",
+          "kind": "image",
+          "path": "assets/portraits/ember-archer.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:ember_archer:icon",
+          "kind": "image",
+          "path": "assets/icons/units/ember-archer.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:ember_archer:animset",
+          "kind": "animation",
+          "path": "animations/ember-archer.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "attack sequence includes draw + release events."
+        },
+        {
+          "id": "unit:ember_archer:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/ember-archer.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:ember_archer:attack",
+          "kind": "audio",
+          "path": "audio/units/ember-archer-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 700,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Bow draw + flaming arrow loose."
+        },
+        {
+          "id": "audio:ember_archer:hit",
+          "kind": "audio",
+          "path": "audio/units/ember-archer-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:ember_archer:death",
+          "kind": "audio",
+          "path": "audio/units/ember-archer-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:ember_archer:footstep",
+          "kind": "audio",
+          "path": "audio/units/ember-archer-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:ember_marksman:sprite",
+          "kind": "image",
+          "path": "assets/sprites/ember-marksman.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 3,
+          "_dim": "96x96",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Ember Marksman",
+            "archetype": "upgraded ranged combatant, twin-loaded crossbow specialist",
+            "physique": "same medium build, slightly more imposing",
+            "skin": "same as archer",
+            "hair_eyes": "same dark hair, ember-red eye-paint stripe across cheekbones",
+            "wardrobe": "elaborate red lamellar plates over chest, gold trim on shoulder pauldrons, hooded but face visible",
+            "weapons": "twin-loaded crossbow held two-handed, two flaming bolts on rails",
+            "accessories": "bolt-quiver on back with ember-tipped bolts visible, gold-studded bracers",
+            "pose_idle": "crossbow lowered at hip, weight balanced",
+            "pose_attack_contact": "crossbow at shoulder, both bolts mid-flight just off the rails, twin flame trails visible (frame 2)",
+            "pose_hit": "same recoil, free hand to chest",
+            "pose_death": "crossbow falling, body slumping",
+            "personality": "cold, professional, executioner",
+            "signature_detail": "TWO flaming projectiles always visible in attack frames (one is archer; two is marksman — readability test)"
+          },
+          "_desc": "T3 upgrade. Elaborate red lamellar, twin-loaded crossbow, two arrows in air on release frame.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:ember_marksman:portrait",
+          "kind": "image",
+          "path": "assets/portraits/ember-marksman.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:ember_marksman:icon",
+          "kind": "image",
+          "path": "assets/icons/units/ember-marksman.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:ember_marksman:animset",
+          "kind": "animation",
+          "path": "animations/ember-marksman.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Double-shot ability uses two sound events in the attack sequence."
+        },
+        {
+          "id": "unit:ember_marksman:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/ember-marksman.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:ember_marksman:attack",
+          "kind": "audio",
+          "path": "audio/units/ember-marksman-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 900,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Twin crossbow click-release-thwip."
+        },
+        {
+          "id": "audio:ember_marksman:hit",
+          "kind": "audio",
+          "path": "audio/units/ember-marksman-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:ember_marksman:death",
+          "kind": "audio",
+          "path": "audio/units/ember-marksman-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:ember_marksman:footstep",
+          "kind": "audio",
+          "path": "audio/units/ember-marksman-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 320,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:cinder_knight:sprite",
+          "kind": "image",
+          "path": "assets/sprites/cinder-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 4,
+          "_dim": "96x96",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Cinder Knight",
+            "archetype": "mounted heavy melee, warhorse + plate knight",
+            "physique": "tall broad-shouldered knight ~6', warhorse beneath ~5' at shoulder",
+            "skin": "human (face not visible — closed helm in sprite)",
+            "hair_eyes": "not visible",
+            "wardrobe": "heavy red-trimmed steel plate, faulds, gorget, closed horned helm; warhorse in red-and-charcoal barding",
+            "weapons": "long single-edged sword held at right shoulder; round shield on left arm",
+            "accessories": "ember-rune emblem on chest plate, gold-trimmed barding edges, stirrups and reins",
+            "pose_idle": "horse standing four-square, knight upright, sword at rest on shoulder",
+            "pose_attack_contact": "horse galloping forward into the swing, sword extended at full reach across opponent line, body twisted with momentum (frame 2)",
+            "pose_hit": "horse rears slightly, knight leans back",
+            "pose_death": "horse rears then collapses sideways, knight falling",
+            "personality": "noble, disciplined, charge-focused",
+            "signature_detail": "horse barding has bold ember-rune embroidery; knight's helm horns are gold-trimmed"
+          },
+          "_desc": "T4 base. Mounted knight (warhorse with red barding), heavy plate red-trimmed, long sword. Cinder embers on shoulders.",
+          "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:cinder_knight:portrait",
+          "kind": "image",
+          "path": "assets/portraits/cinder-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:cinder_knight:icon",
+          "kind": "image",
+          "path": "assets/icons/units/cinder-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:cinder_knight:animset",
+          "kind": "animation",
+          "path": "animations/cinder-knight.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Move sequence should include hoof gallop."
+        },
+        {
+          "id": "unit:cinder_knight:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/cinder-knight.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:cinder_knight:attack",
+          "kind": "audio",
+          "path": "audio/units/cinder-knight-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 900,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Heavy sword swing + clang on charge."
+        },
+        {
+          "id": "audio:cinder_knight:hit",
+          "kind": "audio",
+          "path": "audio/units/cinder-knight-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:cinder_knight:death",
+          "kind": "audio",
+          "path": "audio/units/cinder-knight-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 2000,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Plate crash + horse cry."
+        },
+        {
+          "id": "audio:cinder_knight:footstep",
+          "kind": "audio",
+          "path": "audio/units/cinder-knight-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Hoof on ground."
+        },
+        {
+          "id": "unit:pyre_knight:sprite",
+          "kind": "image",
+          "path": "assets/sprites/pyre-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 4,
+          "_dim": "96x96",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Pyre Knight",
+            "archetype": "same mounted knight with ember-flame manifestation",
+            "physique": "same as cinder_knight",
+            "skin": "human (full helm)",
+            "hair_eyes": "not visible (full helm with ember-glow eye slits)",
+            "wardrobe": "gilded plate with active ember veins glowing through joints, horse barding with continuous flame motif along trim",
+            "weapons": "flaming greatsword, two-handed, blade wreathed in fire",
+            "accessories": "aura of heat-distortion around rider and mount, gold rivets on plate",
+            "pose_idle": "same mounted standing pose, sword flames flickering, horse breath visibly steaming",
+            "pose_attack_contact": "full charge with flaming greatsword swung across, fire-trail behind blade, flames cascading off mount (frame 2)",
+            "pose_hit": "same as cinder_knight, flames briefly disturbed",
+            "pose_death": "horse collapses, fire dying down on knight and blade",
+            "personality": "same noble carriage but grimmer, elemental",
+            "signature_detail": "continuous flame on blade across ALL frames; ember-vein glow at joints"
+          },
+          "_desc": "T4 upgrade. Cinder Knight variant: aura of flame around mount, flaming greatsword, gilded plate.",
+          "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:pyre_knight:portrait",
+          "kind": "image",
+          "path": "assets/portraits/pyre-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:pyre_knight:icon",
+          "kind": "image",
+          "path": "assets/icons/units/pyre-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:pyre_knight:animset",
+          "kind": "animation",
+          "path": "animations/pyre-knight.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:pyre_knight:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/pyre-knight.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:pyre_knight:attack",
+          "kind": "audio",
+          "path": "audio/units/pyre-knight-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1000,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Flaming sword whoosh + impact."
+        },
+        {
+          "id": "audio:pyre_knight:hit",
+          "kind": "audio",
+          "path": "audio/units/pyre-knight-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:pyre_knight:death",
+          "kind": "audio",
+          "path": "audio/units/pyre-knight-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 2200,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:pyre_knight:footstep",
+          "kind": "audio",
+          "path": "audio/units/pyre-knight-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:emberbinder:sprite",
+          "kind": "image",
+          "path": "assets/sprites/emberbinder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 5,
+          "_dim": "96x96",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Emberbinder",
+            "archetype": "humanoid mage, mid-range caster",
+            "physique": "slim ~5'7\", upright robed stance",
+            "skin": "light fair with red-tinged cheeks (heat-flushed)",
+            "hair_eyes": "long dark hair pinned with gold pins, contemplative eyes",
+            "wardrobe": "dark crimson robes with gold-thread embroidery along hem and sleeves, hood lowered, leather sash with rune-stamped pouches",
+            "weapons": "staff topped with glowing ember orb (orb floats fist-sized just above staff crown)",
+            "accessories": "small floating rune circles at feet during cast frames",
+            "pose_idle": "standing relaxed, staff held vertically in right hand, free hand resting on sash",
+            "pose_attack_contact": "staff thrust forward, ember orb releasing a streaming flame projectile toward opponent (frame 2)",
+            "pose_hit": "shoulder back, free hand raised in defensive ward",
+            "pose_death": "knees folding, staff dropping, orb dimming",
+            "personality": "contemplative, focused, scholar-mage",
+            "signature_detail": "ember orb FLOATS above staff (never touches the staff crown) — visible in all frames"
+          },
+          "_desc": "T5 base. Robed mage, dark crimson robes with gold embroidery, staff topped with glowing ember, rune-circle at feet during cast.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:emberbinder:portrait",
+          "kind": "image",
+          "path": "assets/portraits/emberbinder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:emberbinder:icon",
+          "kind": "image",
+          "path": "assets/icons/units/emberbinder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:emberbinder:animset",
+          "kind": "animation",
+          "path": "animations/emberbinder.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Add optional 'casting' sequence (≤32 frames)."
+        },
+        {
+          "id": "unit:emberbinder:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/emberbinder.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:emberbinder:attack",
+          "kind": "audio",
+          "path": "audio/units/emberbinder-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 900,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Whoosh + flame burst."
+        },
+        {
+          "id": "audio:emberbinder:hit",
+          "kind": "audio",
+          "path": "audio/units/emberbinder-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:emberbinder:death",
+          "kind": "audio",
+          "path": "audio/units/emberbinder-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1800,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:emberbinder:footstep",
+          "kind": "audio",
+          "path": "audio/units/emberbinder-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Soft robe drag."
+        },
+        {
+          "id": "unit:fireshaper:sprite",
+          "kind": "image",
+          "path": "assets/sprites/fireshaper.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 5,
+          "_dim": "96x96",
+          "_frames": 28,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Fireshaper",
+            "archetype": "upgraded mage with multiple suspended orbs",
+            "physique": "same slim build, more imposing presence",
+            "skin": "same with brighter heat-flush on cheeks and forearms",
+            "hair_eyes": "same dark hair, gold pins glow softly",
+            "wardrobe": "elaborate robes with metallic gold paneling, mantle on shoulders, sigils embroidered visibly along the hem",
+            "weapons": "ornate staff with three suspended ember orbs orbiting the head",
+            "accessories": "glowing sigil array projected in the air at chest level during cast frames",
+            "pose_idle": "standing more upright than emberbinder, arms slightly raised, orbs orbiting slowly",
+            "pose_attack_contact": "arms wide, three orbs converging into a single large flame-burst projectile (frame 2)",
+            "pose_hit": "orbs scatter briefly",
+            "pose_death": "orbs fall and dim, robes settling around fallen body",
+            "personality": "theatrical, confident, archmage",
+            "signature_detail": "THREE orbiting orbs (always three) — readable as a triangular constellation around the head; emberbinder has one orb on staff, fireshaper has three around head"
+          },
+          "_desc": "T5 upgrade. Emberbinder variant with three suspended fire orbs orbiting head, elaborate gilded robes, sigils glow in air.",
+          "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:fireshaper:portrait",
+          "kind": "image",
+          "path": "assets/portraits/fireshaper.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:fireshaper:icon",
+          "kind": "image",
+          "path": "assets/icons/units/fireshaper.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:fireshaper:animset",
+          "kind": "animation",
+          "path": "animations/fireshaper.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:fireshaper:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/fireshaper.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:fireshaper:attack",
+          "kind": "audio",
+          "path": "audio/units/fireshaper-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1000,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:fireshaper:hit",
+          "kind": "audio",
+          "path": "audio/units/fireshaper-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:fireshaper:death",
+          "kind": "audio",
+          "path": "audio/units/fireshaper-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 1800,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:fireshaper:footstep",
+          "kind": "audio",
+          "path": "audio/units/fireshaper-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:warden:sprite",
+          "kind": "image",
+          "path": "assets/sprites/warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 6,
+          "_dim": "96x96",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Warden",
+            "archetype": "tall armored guardian, tower-shield wall unit",
+            "physique": "massive ~6'6\", broad, intimidating",
+            "skin": "human (closed helm, face not visible)",
+            "hair_eyes": "not visible",
+            "wardrobe": "dark ember-veined plate armor (veins glow faintly through joints), tower shield strapped to left arm, cape draped from shoulders",
+            "weapons": "halberd in right hand, tower shield in left",
+            "accessories": "ember-rune banner pendant on belt, gold-trimmed pauldrons",
+            "pose_idle": "standing tall, shield held at chest, halberd vertical",
+            "pose_attack_contact": "halberd brought down or thrust across, shield held forward, body fully grounded (frame 2)",
+            "pose_hit": "shield raised reflexively, body absorbing impact, slight stagger",
+            "pose_death": "shield drops, body falls back onto knees then collapses",
+            "personality": "stoic, disciplined, immovable",
+            "signature_detail": "ember-vein glow visible through armor joints — continuous across all frames"
+          },
+          "_desc": "T6 base. Tall armored guardian, ember-veined dark plate, tower shield with faction crest, polearm. Unlimited-retaliation pose: shield raised, eyes glowing.",
+          "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:warden:portrait",
+          "kind": "image",
+          "path": "assets/portraits/warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:warden:icon",
+          "kind": "image",
+          "path": "assets/icons/units/warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:warden:animset",
+          "kind": "animation",
+          "path": "animations/warden.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Add optional 'defending' sequence for retaliation pose."
+        },
+        {
+          "id": "unit:warden:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/warden.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:warden:attack",
+          "kind": "audio",
+          "path": "audio/units/warden-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1000,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Heavy halberd impact."
+        },
+        {
+          "id": "audio:warden:hit",
+          "kind": "audio",
+          "path": "audio/units/warden-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Plate clang."
+        },
+        {
+          "id": "audio:warden:death",
+          "kind": "audio",
+          "path": "audio/units/warden-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 2200,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Heavy armor collapse."
+        },
+        {
+          "id": "audio:warden:footstep",
+          "kind": "audio",
+          "path": "audio/units/warden-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 450,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:warden_captain:sprite",
+          "kind": "image",
+          "path": "assets/sprites/warden-captain.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 6,
+          "_dim": "96x96",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Warden Captain",
+            "archetype": "upgraded warden with command insignia",
+            "physique": "same massive frame as warden",
+            "skin": "human (crowned helm with ember-glow eye slits)",
+            "hair_eyes": "not visible",
+            "wardrobe": "same plate with gilt accents, crown of stylized flame on helm, banner cape on back",
+            "weapons": "halberd with gold-inlaid blade, gold-rimmed tower shield with phoenix sigil",
+            "accessories": "rear banner displaying faction crest, gold rivets across plate",
+            "pose_idle": "same standing pose, banner gently moving",
+            "pose_attack_contact": "same halberd action with banner flowing dramatically behind (frame 2)",
+            "pose_hit": "same recoil, banner flares",
+            "pose_death": "same collapse, banner falling forward",
+            "personality": "commanding, regal carriage",
+            "signature_detail": "helm crown of stylized gold flame; rear-mounted faction banner — readable silhouette difference from base warden"
+          },
+          "_desc": "T6 upgrade. Warden variant with crown of flame and banner on back, gilt armor accents.",
+          "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:warden_captain:portrait",
+          "kind": "image",
+          "path": "assets/portraits/warden-captain.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:warden_captain:icon",
+          "kind": "image",
+          "path": "assets/icons/units/warden-captain.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:warden_captain:animset",
+          "kind": "animation",
+          "path": "animations/warden-captain.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:warden_captain:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/warden-captain.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:warden_captain:attack",
+          "kind": "audio",
+          "path": "audio/units/warden-captain-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1100,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:warden_captain:hit",
+          "kind": "audio",
+          "path": "audio/units/warden-captain-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:warden_captain:death",
+          "kind": "audio",
+          "path": "audio/units/warden-captain-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 2400,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:warden_captain:footstep",
+          "kind": "audio",
+          "path": "audio/units/warden-captain-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 450,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "unit:phoenix:sprite",
+          "kind": "image",
+          "path": "assets/sprites/phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 7,
+          "_dim": "96x96",
+          "_frames": 30,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Phoenix",
+            "archetype": "large flying mythological bird",
+            "physique": "enormous wingspan ~10' tip-to-tip, body the size of a large eagle",
+            "skin": "feathered, no skin visible",
+            "hair_eyes": "red/orange/gold flame-feathered plumage, sharp gold eyes",
+            "wardrobe": "none (natural feathers)",
+            "weapons": "razor talons and beak, flame manifestation",
+            "accessories": "trailing ember motes off tail feathers",
+            "pose_idle": "hovering, wings beating slowly, body slightly forward-tilted",
+            "pose_attack_contact": "wings fully extended, talons forward, beak open, flame-burst from chest at the strike point (frame 2)",
+            "pose_hit": "wings folded reflexively, body twisting",
+            "pose_death": "wings spread but dropping, body falling, feathers scattering with ember sparks",
+            "personality": "regal, fierce, transcendent",
+            "signature_detail": "continuous ember-mote trail behind tail across ALL frames; no footstep — wing-flap replaces foot contact in the move row"
+          },
+          "_desc": "T7 base. Large flame-feathered bird, wingspan filling the frame, red/orange/gold plumage, tail trailing embers.",
+          "_cell_dim": "192x144"
+        },
+        {
+          "id": "unit:phoenix:portrait",
+          "kind": "image",
+          "path": "assets/portraits/phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:phoenix:icon",
+          "kind": "image",
+          "path": "assets/icons/units/phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:phoenix:animset",
+          "kind": "animation",
+          "path": "animations/phoenix.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Idle uses wing flap, no walking footstep — replace 'move' with 'hover' or 'fly'."
+        },
+        {
+          "id": "unit:phoenix:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/phoenix.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:phoenix:attack",
+          "kind": "audio",
+          "path": "audio/units/phoenix-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1200,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Screech + flame burst."
+        },
+        {
+          "id": "audio:phoenix:hit",
+          "kind": "audio",
+          "path": "audio/units/phoenix-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Sharp cry."
+        },
+        {
+          "id": "audio:phoenix:death",
+          "kind": "audio",
+          "path": "audio/units/phoenix-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 2500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Wail + ember crackle (ties to rebirth visual for upgrade)."
+        },
+        {
+          "id": "audio:phoenix:footstep",
+          "kind": "audio",
+          "path": "audio/units/phoenix-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Wing flap (replaces footstep for flying unit)."
+        },
+        {
+          "id": "unit:immortal_phoenix:sprite",
+          "kind": "image",
+          "path": "assets/sprites/immortal-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 7,
+          "_dim": "96x96",
+          "_frames": 32,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Immortal Phoenix",
+            "archetype": "phoenix with rebirth visual on death",
+            "physique": "same flying bird, slightly larger and more vivid",
+            "skin": "feathered with halo of fire surrounding head",
+            "hair_eyes": "more luminous gold eyes",
+            "wardrobe": "none",
+            "weapons": "same talons and beak, flame manifestation more intense",
+            "accessories": "halo of fire orbits the head continuously; ember-mote trail denser than base phoenix",
+            "pose_idle": "same hovering with continuous halo",
+            "pose_attack_contact": "same talons-forward strike with larger flame burst, halo intact (frame 2)",
+            "pose_hit": "halo briefly flickers, body twists",
+            "pose_death": "wings drop, body falls — BUT in the last 8 frames of the death sequence, embers regather into a small ignition glow where the body fell (visual hint of imminent rebirth, ties to the rebirth ability)",
+            "personality": "same regal but with otherworldly serenity",
+            "signature_detail": "halo of fire around head (continuous); extended death sequence shows rebirth ember-gather at the end — readable difference from base phoenix"
+          },
+          "_desc": "T7 upgrade. Phoenix with halo of fire, ember trail, more vibrant plumage, death sequence ends with rebirth visual (ember reignition at frame 24-31).",
+          "_cell_dim": "192x144"
+        },
+        {
+          "id": "unit:immortal_phoenix:portrait",
+          "kind": "image",
+          "path": "assets/portraits/immortal-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:immortal_phoenix:icon",
+          "kind": "image",
+          "path": "assets/icons/units/immortal-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "unit:immortal_phoenix:animset",
+          "kind": "animation",
+          "path": "animations/immortal-phoenix.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template",
+          "_notes": "Death sequence has rebirth tail (8 extra frames showing ember reignition)."
+        },
+        {
+          "id": "unit:immortal_phoenix:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/immortal-phoenix.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:immortal_phoenix:attack",
+          "kind": "audio",
+          "path": "audio/units/immortal-phoenix-attack.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-attack",
+          "_durationMs": 1300,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:immortal_phoenix:hit",
+          "kind": "audio",
+          "path": "audio/units/immortal-phoenix-hit.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hit",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:immortal_phoenix:death",
+          "kind": "audio",
+          "path": "audio/units/immortal-phoenix-death.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-death",
+          "_durationMs": 3000,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Wail + crackle + rebirth chime stinger."
+        },
+        {
+          "id": "audio:immortal_phoenix:footstep",
+          "kind": "audio",
+          "path": "audio/units/immortal-phoenix-footstep.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-footstep",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "hero:kaelis:portrait",
+          "kind": "image",
+          "path": "assets/heroes/kaelis-portrait.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-portrait",
+          "_dim": "256x256",
+          "_class": "Cinder Knight",
+          "_desc": "Male knight, late 30s, red-trimmed plate, sword on shoulder, weathered face, fire reflection in eyes. Specialty: Ash Hound."
+        },
+        {
+          "id": "hero:kaelis:map",
+          "kind": "image",
+          "path": "assets/heroes/kaelis-map.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-mapsprite",
+          "_dim": "64x64",
+          "_desc": "Overhead/iso adventure-map sprite of Kaelis (8-direction or simple top-down)."
+        },
+        {
+          "id": "hero:kaelis:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/heroes/kaelis.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:hero:kaelis:move",
+          "kind": "audio",
+          "path": "audio/heroes/kaelis-move.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-move",
+          "_durationMs": 600,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Plate gallop / heavy stride loop."
+        },
+        {
+          "id": "audio:hero:kaelis:levelup",
+          "kind": "audio",
+          "path": "audio/heroes/kaelis-levelup.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-levelup",
+          "_durationMs": 2500,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Heroic stinger, brass + fire whoosh."
+        },
+        {
+          "id": "hero:marcenne:portrait",
+          "kind": "image",
+          "path": "assets/heroes/marcenne-portrait.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-portrait",
+          "_dim": "256x256",
+          "_class": "Cinder Knight",
+          "_desc": "Female knight, ash-tone armor with ember etching, braided dark hair, twin shortswords. Specialty: Attack stat."
+        },
+        {
+          "id": "hero:marcenne:map",
+          "kind": "image",
+          "path": "assets/heroes/marcenne-map.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-mapsprite",
+          "_dim": "64x64"
+        },
+        {
+          "id": "hero:marcenne:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/heroes/marcenne.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:hero:marcenne:move",
+          "kind": "audio",
+          "path": "audio/heroes/marcenne-move.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-move",
+          "_durationMs": 600,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:hero:marcenne:levelup",
+          "kind": "audio",
+          "path": "audio/heroes/marcenne-levelup.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-levelup",
+          "_durationMs": 2500,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "hero:ilwen:portrait",
+          "kind": "image",
+          "path": "assets/heroes/ilwen-portrait.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-portrait",
+          "_dim": "256x256",
+          "_class": "Emberbinder",
+          "_desc": "Elf-leaning mage, robes with rune embroidery, holding suspended ember orb, calm expression. Specialty: Bless."
+        },
+        {
+          "id": "hero:ilwen:map",
+          "kind": "image",
+          "path": "assets/heroes/ilwen-map.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hero-mapsprite",
+          "_dim": "64x64"
+        },
+        {
+          "id": "hero:ilwen:sounds",
+          "kind": "audio-bank",
+          "path": "sounds/heroes/ilwen.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sound-bank"
+        },
+        {
+          "id": "audio:hero:ilwen:move",
+          "kind": "audio",
+          "path": "audio/heroes/ilwen-move.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-move",
+          "_durationMs": 600,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Robe rustle + soft chime."
+        },
+        {
+          "id": "audio:hero:ilwen:levelup",
+          "kind": "audio",
+          "path": "audio/heroes/ilwen-levelup.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-hero-levelup",
+          "_durationMs": 2500,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "building:village_hall:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/village-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64",
+          "_desc": "Wooden hall, simple stone foundation."
+        },
+        {
+          "id": "building:village_hall:overlay",
+          "kind": "image",
+          "path": "assets/buildings/village-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Town-panorama building. Wooden hall, red roof, small flame brazier outside."
+        },
+        {
+          "id": "building:town_hall:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/town-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:town_hall:overlay",
+          "kind": "image",
+          "path": "assets/buildings/town-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Larger stone-and-timber hall, twin braziers, gold trim on banners."
+        },
+        {
+          "id": "building:city_hall:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/city-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:city_hall:overlay",
+          "kind": "image",
+          "path": "assets/buildings/city-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Grand stone hall, tall columns, flame motifs, faction banners on facade."
+        },
+        {
+          "id": "building:capitol:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/capitol.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:capitol:overlay",
+          "kind": "image",
+          "path": "assets/buildings/capitol.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Capitol palace, gilded dome, eternal flame on roof, ember-glass windows."
+        },
+        {
+          "id": "building:fort:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/fort.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:fort:overlay",
+          "kind": "image",
+          "path": "assets/buildings/fort.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Wooden palisade fort, watchtower, defensive wall around town edge."
+        },
+        {
+          "id": "building:citadel:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/citadel.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:citadel:overlay",
+          "kind": "image",
+          "path": "assets/buildings/citadel.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Stone citadel, twin towers, faction banner aloft."
+        },
+        {
+          "id": "building:fortress:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/fortress.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:fortress:overlay",
+          "kind": "image",
+          "path": "assets/buildings/fortress.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Full fortress, ember-veined walls, ballista on parapet, moat of magma."
+        },
+        {
+          "id": "building:scout_camp:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/scout-camp.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:scout_camp:overlay",
+          "kind": "image",
+          "path": "assets/buildings/scout-camp.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-1 dwelling. Tent cluster, scout pennants, campfire."
+        },
+        {
+          "id": "building:kennels:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/kennels.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:kennels:overlay",
+          "kind": "image",
+          "path": "assets/buildings/kennels.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-2 dwelling. Stone-and-iron kennel runs, glowing eye-slits in dark."
+        },
+        {
+          "id": "building:archery_post:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/archery-post.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:archery_post:overlay",
+          "kind": "image",
+          "path": "assets/buildings/archery-post.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-3 dwelling. Wooden range, target dummies smoking from fire-arrow practice."
+        },
+        {
+          "id": "building:cinder_stables:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/cinder-stables.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:cinder_stables:overlay",
+          "kind": "image",
+          "path": "assets/buildings/cinder-stables.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-4 dwelling. Stable with armored barding hanging, warhorses inside."
+        },
+        {
+          "id": "building:ember_library:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/ember-library.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:ember_library:overlay",
+          "kind": "image",
+          "path": "assets/buildings/ember-library.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-5 dwelling. Tower with arched windows lit from within by floating ember-orbs."
+        },
+        {
+          "id": "building:warden_hall:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/warden-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:warden_hall:overlay",
+          "kind": "image",
+          "path": "assets/buildings/warden-hall.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-6 dwelling. Heavy stone keep, twin warden statues flanking the doorway."
+        },
+        {
+          "id": "building:phoenix_roost:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/phoenix-roost.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:phoenix_roost:overlay",
+          "kind": "image",
+          "path": "assets/buildings/phoenix-roost.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tier-7 dwelling. Open-roof aerie with eternal pyre at center, feather-strewn perch."
+        },
+        {
+          "id": "building:spell_library_1:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/spell-library-1.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:spell_library_1:overlay",
+          "kind": "image",
+          "path": "assets/buildings/spell-library-1.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Mage guild level 1. Small studio, one floating tome."
+        },
+        {
+          "id": "building:spell_library_2:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/spell-library-2.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:spell_library_2:overlay",
+          "kind": "image",
+          "path": "assets/buildings/spell-library-2.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Mage guild level 2. Expanded library, multiple floating tomes."
+        },
+        {
+          "id": "building:spell_library_3:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/spell-library-3.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:spell_library_3:overlay",
+          "kind": "image",
+          "path": "assets/buildings/spell-library-3.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Mage guild level 3. Two-storey tower."
+        },
+        {
+          "id": "building:spell_library_4:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/spell-library-4.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:spell_library_4:overlay",
+          "kind": "image",
+          "path": "assets/buildings/spell-library-4.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Mage guild level 4. Tall spire, ember crystal at apex."
+        },
+        {
+          "id": "building:spell_library_5:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/spell-library-5.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:spell_library_5:overlay",
+          "kind": "image",
+          "path": "assets/buildings/spell-library-5.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Mage guild level 5. Apex spire, halo of glyphs, eternal flame top."
+        },
+        {
+          "id": "building:tavern:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/tavern.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:tavern:overlay",
+          "kind": "image",
+          "path": "assets/buildings/tavern.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Tavern. Two-storey, warm light from windows, hanging sign with flame motif."
+        },
+        {
+          "id": "building:forge:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/forge.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:forge:overlay",
+          "kind": "image",
+          "path": "assets/buildings/forge.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Forge. Brick smithy, anvil out front, smoke from chimney."
+        },
+        {
+          "id": "building:market:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/market.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:market:overlay",
+          "kind": "image",
+          "path": "assets/buildings/market.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Marketplace. Stalls, awnings, crates and barrels, faction merchant flag."
+        },
+        {
+          "id": "building:resource_vault:icon",
+          "kind": "image",
+          "path": "assets/icons/buildings/resource-vault.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-icon",
+          "_dim": "64x64"
+        },
+        {
+          "id": "building:resource_vault:overlay",
+          "kind": "image",
+          "path": "assets/buildings/resource-vault.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "building-overlay",
+          "_dim": "192x192",
+          "_desc": "Resource vault (gold). Stone treasury, iron doors with twin flame seals."
+        },
+        {
+          "id": "ability:pack_hunt:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/pack-hunt.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Three claw marks, ember glow."
+        },
+        {
+          "id": "ability:ranged:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/ranged.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Crossed arrows over flame target."
+        },
+        {
+          "id": "ability:double_shot:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/double-shot.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Two flaming arrows side-by-side."
+        },
+        {
+          "id": "ability:unlimited_retaliation:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/unlimited-retaliation.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Shield with infinity loop superimposed."
+        },
+        {
+          "id": "ability:charge_bonus:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/charge-bonus.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Lance with motion lines and flame trail."
+        },
+        {
+          "id": "ability:morale_aura:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/morale-aura.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Phoenix silhouette inside radiant aura ring."
+        },
+        {
+          "id": "ability:rebirth:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/rebirth.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Phoenix rising from flame circle."
+        },
+        {
+          "id": "ability:no_melee_penalty:icon",
+          "kind": "image",
+          "path": "assets/icons/abilities/no-melee-penalty.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ability-icon",
+          "_dim": "64x64",
+          "_desc": "Crossed staff and sword, ember spark between."
+        },
+        {
+          "id": "spell:fireball:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/fireball.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised fireball, red core / orange flame / yellow rim."
+        },
+        {
+          "id": "audio:spell:fireball:cast",
+          "kind": "audio",
+          "path": "audio/spells/fireball-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 700,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:spell:fireball:impact",
+          "kind": "audio",
+          "path": "audio/spells/fireball-impact.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-impact",
+          "_durationMs": 800,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Explosive boom."
+        },
+        {
+          "id": "spell:magic_arrow:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/magic-arrow.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Arcane arrow, blue/violet trail."
+        },
+        {
+          "id": "audio:spell:magic_arrow:cast",
+          "kind": "audio",
+          "path": "audio/spells/magic-arrow-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:spell:magic_arrow:impact",
+          "kind": "audio",
+          "path": "audio/spells/magic-arrow-impact.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-impact",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:bless:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/bless.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Halo over upraised hands, gold/white."
+        },
+        {
+          "id": "audio:spell:bless:cast",
+          "kind": "audio",
+          "path": "audio/spells/bless-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 1200,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Soft choir chord."
+        },
+        {
+          "id": "spell:cure:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/cure.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Green cross over flame backdrop."
+        },
+        {
+          "id": "audio:spell:cure:cast",
+          "kind": "audio",
+          "path": "audio/spells/cure-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 1000,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:slow:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/slow.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Boot ensnared in chains / cold sigil."
+        },
+        {
+          "id": "audio:spell:slow:cast",
+          "kind": "audio",
+          "path": "audio/spells/slow-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 900,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:haste:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/haste.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Winged boot, motion lines."
+        },
+        {
+          "id": "audio:spell:haste:cast",
+          "kind": "audio",
+          "path": "audio/spells/haste-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 900,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:stone_skin:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/stone-skin.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Crystalline armor plate icon."
+        },
+        {
+          "id": "audio:spell:stone_skin:cast",
+          "kind": "audio",
+          "path": "audio/spells/stone-skin-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 1100,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:dispel:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/dispel.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Broken chain or shattered sigil."
+        },
+        {
+          "id": "audio:spell:dispel:cast",
+          "kind": "audio",
+          "path": "audio/spells/dispel-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 700,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:curse:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/curse.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Skull-and-rune motif, deep purple."
+        },
+        {
+          "id": "audio:spell:curse:cast",
+          "kind": "audio",
+          "path": "audio/spells/curse-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 1000,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:weakness:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/weakness.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Drooping arm / cracked sword icon."
+        },
+        {
+          "id": "audio:spell:weakness:cast",
+          "kind": "audio",
+          "path": "audio/spells/weakness-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 900,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "spell:lightning_bolt:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/lightning-bolt.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Jagged bolt, blue/white."
+        },
+        {
+          "id": "audio:spell:lightning_bolt:cast",
+          "kind": "audio",
+          "path": "audio/spells/lightning-bolt-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 600,
+          "_channels": 1,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "audio:spell:lightning_bolt:impact",
+          "kind": "audio",
+          "path": "audio/spells/lightning-bolt-impact.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-impact",
+          "_durationMs": 500,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Crack + thunder tail."
+        },
+        {
+          "id": "spell:prayer:icon",
+          "kind": "image",
+          "path": "assets/icons/spells/prayer.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "spell-icon",
+          "_dim": "64x64",
+          "_desc": "Clasped hands with halo."
+        },
+        {
+          "id": "audio:spell:prayer:cast",
+          "kind": "audio",
+          "path": "audio/spells/prayer-cast.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-spell-cast",
+          "_durationMs": 1500,
+          "_channels": 2,
+          "_sampleRate": 44100
+        },
+        {
+          "id": "artifact:torch_of_cinders:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/torch-of-cinders.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Lit torch, ember sparks. Weapon slot."
+        },
+        {
+          "id": "artifact:ring_of_embers:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/ring-of-embers.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Gold ring with ember-red gem. Misc slot."
+        },
+        {
+          "id": "artifact:cloak_of_phoenix:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/cloak-of-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Feathered cloak, gold-red plumage. Cape slot."
+        },
+        {
+          "id": "artifact:blade_of_ash:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/blade-of-ash.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Greatsword with ashen blade, ember-traced fuller. Weapon slot."
+        },
+        {
+          "id": "artifact:helm_of_warden:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/helm-of-warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Closed helm with horns, ember slit visor. Head slot."
+        },
+        {
+          "id": "artifact:boots_of_haste:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/boots-of-haste.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Winged greaves, gold trim. Feet slot."
+        },
+        {
+          "id": "artifact:amulet_of_courage:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/amulet-of-courage.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Pendant with lion-flame motif. Neck slot."
+        },
+        {
+          "id": "artifact:gauntlets_of_strength:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/gauntlets-of-strength.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Heavy plate gauntlets. Hands slot."
+        },
+        {
+          "id": "artifact:shield_of_fortitude:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/shield-of-fortitude.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Tower shield with faction crest. Off-hand slot."
+        },
+        {
+          "id": "artifact:bow_of_emberwild:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/bow-of-emberwild.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Recurve bow, ember-veined limbs. Weapon slot."
+        },
+        {
+          "id": "artifact:staff_of_fireshaper:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/staff-of-fireshaper.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Staff with orbiting ember orb. Weapon slot."
+        },
+        {
+          "id": "artifact:banner_of_emberwild:icon",
+          "kind": "image",
+          "path": "assets/icons/artifacts/banner-of-emberwild.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "artifact-icon",
+          "_dim": "64x64",
+          "_desc": "Standard with phoenix sigil. Misc slot."
+        },
+        {
+          "id": "town:emberwild:bg",
+          "kind": "image",
+          "path": "assets/town/emberwild-bg.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "town-panorama",
+          "_dim": "1600x900",
+          "_desc": "Town backdrop. Volcanic foothills, lava channels in distance, faction capital silhouette on the right. 16:9 panorama. Building overlays will be placed on top of this — leave roughly the lower-left third clear for them."
+        },
+        {
+          "id": "faction:emberwild:banner",
+          "kind": "image",
+          "path": "assets/ui/emberwild-banner.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "faction-banner",
+          "_dim": "128x128",
+          "_desc": "Phoenix-on-flame crest, gold trim on red banner field."
+        },
+        {
+          "id": "music:town:emberwild",
+          "kind": "music",
+          "path": "audio/music/town-emberwild.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "music-town",
+          "_durationMs": 60000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Looping Emberwild town theme. Warm brass + low strings + soft choir. Tempo ~85 BPM. Must loop seamlessly."
+        }
+      ]
+    },
+    {
+      "packId": "core",
+      "schemaVersion": 1,
+      "pathScheme": "pack-relative",
+      "_summary": "Shared base pack: terrain tiles, map objects, UI chrome, system music, UI SFX, ambient loops.",
+      "_defaults": {
+        "_palette": "neutral"
+      },
+      "assets": [
+        {
+          "id": "tile:terrain:grass",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/grass.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Hex tile (flat-top). Default ground. MoveCost 100."
+        },
+        {
+          "id": "tile:terrain:dirt",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/dirt.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Brown earth. MoveCost 125."
+        },
+        {
+          "id": "tile:terrain:sand",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/sand.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Desert sand. MoveCost 150."
+        },
+        {
+          "id": "tile:terrain:snow",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/snow.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Snowfield. MoveCost 150."
+        },
+        {
+          "id": "tile:terrain:swamp",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/swamp.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Marsh, reeds, water spots. MoveCost 175."
+        },
+        {
+          "id": "tile:terrain:lava",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/lava.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Glowing magma. MoveCost 150."
+        },
+        {
+          "id": "tile:terrain:road",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/road.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Paved road. MoveCost 75. Render with road junction variants if possible (straight + 3 bends + cross)."
+        },
+        {
+          "id": "tile:terrain:water",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/water.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Open water. Impassable on adventure layer."
+        },
+        {
+          "id": "tile:terrain:rock",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/rock.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Rocky mountain. Impassable."
+        },
+        {
+          "id": "tile:terrain:wasteland",
+          "kind": "tile",
+          "path": "assets/tiles/terrain/wasteland.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "hex-tile",
+          "_dim": "32x32",
+          "_desc": "Cracked dry earth. MoveCost ~150."
+        },
+        {
+          "id": "map-object:gold_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/gold-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Pile of gold coins on the ground."
+        },
+        {
+          "id": "map-object:wood_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/wood-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Stack of cut logs."
+        },
+        {
+          "id": "map-object:ore_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/ore-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Iron ore lump."
+        },
+        {
+          "id": "map-object:sulfur_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/sulfur-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Yellow sulfur chunk."
+        },
+        {
+          "id": "map-object:crystal_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/crystal-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Blue crystal cluster."
+        },
+        {
+          "id": "map-object:gem_pile:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/gem-pile.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Red gem cluster."
+        },
+        {
+          "id": "map-object:gold_mine:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/gold-mine.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "64x64",
+          "_desc": "Mine entrance with gold ore visible at mouth."
+        },
+        {
+          "id": "map-object:wood_mill:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/wood-mill.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "64x64",
+          "_desc": "Sawmill with water wheel."
+        },
+        {
+          "id": "map-object:ore_mine:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/ore-mine.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "64x64",
+          "_desc": "Mine entrance with iron ore visible."
+        },
+        {
+          "id": "map-object:treasure_chest:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/treasure-chest.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Closed wooden chest with iron bands."
+        },
+        {
+          "id": "map-object:shrine:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/shrine.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "64x64",
+          "_desc": "Stone shrine, glowing rune brazier."
+        },
+        {
+          "id": "map-object:bridge:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/bridge.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "64x32",
+          "_desc": "Stone arch bridge over water (horizontal orientation)."
+        },
+        {
+          "id": "map-object:tree:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/tree.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Generic deciduous tree, walkable-blocking decoration."
+        },
+        {
+          "id": "map-object:rock_formation:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/rock-formation.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Boulder cluster, decoration."
+        },
+        {
+          "id": "map-object:shrub:sprite",
+          "kind": "sprite",
+          "path": "assets/map-objects/shrub.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "map-object",
+          "_dim": "32x32",
+          "_desc": "Bush, decoration."
+        },
+        {
+          "id": "ui:resource:gold:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/gold.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Gold coin icon for top resource bar."
+        },
+        {
+          "id": "ui:resource:wood:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/wood.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Wood log icon."
+        },
+        {
+          "id": "ui:resource:ore:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/ore.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Iron ore icon."
+        },
+        {
+          "id": "ui:resource:sulfur:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/sulfur.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Sulfur chunk icon."
+        },
+        {
+          "id": "ui:resource:crystal:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/crystal.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Blue crystal icon."
+        },
+        {
+          "id": "ui:resource:gem:icon",
+          "kind": "image",
+          "path": "assets/icons/resources/gem.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "resource-icon",
+          "_dim": "32x32",
+          "_desc": "Red gem icon."
+        },
+        {
+          "id": "ui:screen:main_menu:bg",
+          "kind": "image",
+          "path": "assets/ui/screens/main-menu-bg.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-backdrop",
+          "_dim": "1920x1080",
+          "_desc": "Title screen painting. Epic vista (faction battlefield or world). Logo overlay placed top-center."
+        },
+        {
+          "id": "ui:screen:new_game:bg",
+          "kind": "image",
+          "path": "assets/ui/screens/new-game-bg.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-backdrop",
+          "_dim": "1920x1080",
+          "_desc": "New-game setup backdrop. Calmer composition, scroll/parchment hint."
+        },
+        {
+          "id": "ui:screen:adventure:bg",
+          "kind": "image",
+          "path": "assets/ui/screens/adventure-frame.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-frame",
+          "_dim": "1920x1080",
+          "_desc": "Adventure-map chrome (right-side panel + bottom bar with minimap and controls). Center remains transparent for the tile map."
+        },
+        {
+          "id": "ui:screen:town:frame",
+          "kind": "image",
+          "path": "assets/ui/screens/town-frame.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-frame",
+          "_dim": "1920x1080",
+          "_desc": "Town-screen chrome: hero ribbon top, action bar bottom, faction crest in corners. Center transparent for panorama."
+        },
+        {
+          "id": "ui:screen:combat:frame",
+          "kind": "image",
+          "path": "assets/ui/screens/combat-frame.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-frame",
+          "_dim": "1920x1080",
+          "_desc": "Combat chrome: action bar bottom, two hero portraits (left/right), turn order top, combat log right."
+        },
+        {
+          "id": "ui:screen:save_load:bg",
+          "kind": "image",
+          "path": "assets/ui/screens/save-load-bg.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "screen-backdrop",
+          "_dim": "1920x1080",
+          "_desc": "Save/load backdrop, parchment-on-stone aesthetic."
+        },
+        {
+          "id": "ui:chrome:panel_bg",
+          "kind": "image",
+          "path": "assets/ui/chrome/panel-bg.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-tile",
+          "_dim": "256x256",
+          "_desc": "Tileable panel background (parchment-on-stone)."
+        },
+        {
+          "id": "ui:chrome:button_normal",
+          "kind": "image",
+          "path": "assets/ui/chrome/button-normal.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-button",
+          "_dim": "192x48",
+          "_desc": "Button base. Gold border, parchment fill."
+        },
+        {
+          "id": "ui:chrome:button_hover",
+          "kind": "image",
+          "path": "assets/ui/chrome/button-hover.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-button",
+          "_dim": "192x48",
+          "_desc": "Button hover (ember glow on border)."
+        },
+        {
+          "id": "ui:chrome:button_pressed",
+          "kind": "image",
+          "path": "assets/ui/chrome/button-pressed.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-button",
+          "_dim": "192x48",
+          "_desc": "Button pressed (darkened, inset)."
+        },
+        {
+          "id": "ui:chrome:button_disabled",
+          "kind": "image",
+          "path": "assets/ui/chrome/button-disabled.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-button",
+          "_dim": "192x48",
+          "_desc": "Button disabled (greyed out)."
+        },
+        {
+          "id": "ui:chrome:frame_corner_tl",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-corner-tl.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-corner",
+          "_dim": "64x64",
+          "_desc": "Top-left ornate gold corner."
+        },
+        {
+          "id": "ui:chrome:frame_corner_tr",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-corner-tr.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-corner",
+          "_dim": "64x64",
+          "_desc": "Top-right ornate gold corner."
+        },
+        {
+          "id": "ui:chrome:frame_corner_bl",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-corner-bl.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-corner",
+          "_dim": "64x64",
+          "_desc": "Bottom-left ornate gold corner."
+        },
+        {
+          "id": "ui:chrome:frame_corner_br",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-corner-br.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-corner",
+          "_dim": "64x64",
+          "_desc": "Bottom-right ornate gold corner."
+        },
+        {
+          "id": "ui:chrome:frame_edge_h",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-edge-h.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-edge",
+          "_dim": "64x16",
+          "_desc": "Tileable horizontal gold edge piece."
+        },
+        {
+          "id": "ui:chrome:frame_edge_v",
+          "kind": "image",
+          "path": "assets/ui/chrome/frame-edge-v.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-edge",
+          "_dim": "16x64",
+          "_desc": "Tileable vertical gold edge piece."
+        },
+        {
+          "id": "ui:chrome:cursor_normal",
+          "kind": "image",
+          "path": "assets/ui/chrome/cursor-normal.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-cursor",
+          "_dim": "32x32",
+          "_desc": "Standard arrow cursor (faction-themed gold tint)."
+        },
+        {
+          "id": "ui:chrome:cursor_select",
+          "kind": "image",
+          "path": "assets/ui/chrome/cursor-select.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ui-cursor",
+          "_dim": "32x32",
+          "_desc": "Selection cursor (crosshair / hand)."
+        },
+        {
+          "id": "ui:stat:health",
+          "kind": "image",
+          "path": "assets/ui/stats/health.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "stat-icon",
+          "_dim": "32x32",
+          "_desc": "Red heart icon."
+        },
+        {
+          "id": "ui:stat:mana",
+          "kind": "image",
+          "path": "assets/ui/stats/mana.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "stat-icon",
+          "_dim": "32x32",
+          "_desc": "Blue droplet icon."
+        },
+        {
+          "id": "ui:stat:movement",
+          "kind": "image",
+          "path": "assets/ui/stats/movement.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "stat-icon",
+          "_dim": "32x32",
+          "_desc": "Boot icon."
+        },
+        {
+          "id": "ui:stat:morale",
+          "kind": "image",
+          "path": "assets/ui/stats/morale.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "stat-icon",
+          "_dim": "32x32",
+          "_desc": "Banner/flag icon."
+        },
+        {
+          "id": "ui:stat:luck",
+          "kind": "image",
+          "path": "assets/ui/stats/luck.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "stat-icon",
+          "_dim": "32x32",
+          "_desc": "Four-leaf clover or horseshoe."
+        },
+        {
+          "id": "ui:status:poisoned",
+          "kind": "image",
+          "path": "assets/ui/status/poisoned.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Green skull / vial drip."
+        },
+        {
+          "id": "ui:status:blessed",
+          "kind": "image",
+          "path": "assets/ui/status/blessed.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Gold halo."
+        },
+        {
+          "id": "ui:status:cursed",
+          "kind": "image",
+          "path": "assets/ui/status/cursed.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Purple skull."
+        },
+        {
+          "id": "ui:status:hasted",
+          "kind": "image",
+          "path": "assets/ui/status/hasted.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Winged boot."
+        },
+        {
+          "id": "ui:status:slowed",
+          "kind": "image",
+          "path": "assets/ui/status/slowed.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Chain-wrapped boot."
+        },
+        {
+          "id": "ui:status:weakened",
+          "kind": "image",
+          "path": "assets/ui/status/weakened.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Cracked sword."
+        },
+        {
+          "id": "ui:status:shielded",
+          "kind": "image",
+          "path": "assets/ui/status/shielded.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Blue shield."
+        },
+        {
+          "id": "ui:status:charging",
+          "kind": "image",
+          "path": "assets/ui/status/charging.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Lance with motion lines."
+        },
+        {
+          "id": "ui:status:burning",
+          "kind": "image",
+          "path": "assets/ui/status/burning.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Flame icon."
+        },
+        {
+          "id": "ui:status:stunned",
+          "kind": "image",
+          "path": "assets/ui/status/stunned.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "status-icon",
+          "_dim": "32x32",
+          "_desc": "Orbiting stars."
+        },
+        {
+          "id": "music:menu:main",
+          "kind": "music",
+          "path": "audio/music/menu-main.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "music-menu",
+          "_durationMs": 60000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Main menu theme. Sweeping orchestral, hopeful but martial. Loop seamlessly."
+        },
+        {
+          "id": "music:world:ambient",
+          "kind": "music",
+          "path": "audio/music/world-ambient.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "music-world",
+          "_durationMs": 60000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Adventure-map exploration loop. Light strings + flute + soft percussion. Loop seamlessly."
+        },
+        {
+          "id": "music:combat:generic",
+          "kind": "music",
+          "path": "audio/music/combat-generic.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "music-combat",
+          "_durationMs": 60000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Generic combat theme. Driving percussion + brass. Loop seamlessly."
+        },
+        {
+          "id": "audio:ui:click",
+          "kind": "audio",
+          "path": "audio/ui/click.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 150,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Generic button click."
+        },
+        {
+          "id": "audio:ui:hover",
+          "kind": "audio",
+          "path": "audio/ui/hover.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 100,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Subtle hover highlight."
+        },
+        {
+          "id": "audio:ui:menu_open",
+          "kind": "audio",
+          "path": "audio/ui/menu-open.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 400,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Whoosh into menu."
+        },
+        {
+          "id": "audio:ui:menu_close",
+          "kind": "audio",
+          "path": "audio/ui/menu-close.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 400,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Whoosh out of menu."
+        },
+        {
+          "id": "audio:ui:error",
+          "kind": "audio",
+          "path": "audio/ui/error.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 300,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Discordant low buzz."
+        },
+        {
+          "id": "audio:ui:success",
+          "kind": "audio",
+          "path": "audio/ui/success.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 500,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Affirmative chord."
+        },
+        {
+          "id": "audio:ui:victory",
+          "kind": "audio",
+          "path": "audio/ui/victory.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-stinger",
+          "_durationMs": 4000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Triumphant fanfare stinger."
+        },
+        {
+          "id": "audio:ui:defeat",
+          "kind": "audio",
+          "path": "audio/ui/defeat.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-stinger",
+          "_durationMs": 4000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Mournful brass + low timpani."
+        },
+        {
+          "id": "audio:ui:level_up",
+          "kind": "audio",
+          "path": "audio/ui/level-up.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-stinger",
+          "_durationMs": 2500,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Rising chime + harp swell."
+        },
+        {
+          "id": "audio:ui:gold_pickup",
+          "kind": "audio",
+          "path": "audio/ui/gold-pickup.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "sfx-ui",
+          "_durationMs": 400,
+          "_channels": 1,
+          "_sampleRate": 44100,
+          "_desc": "Coin clink + sparkle."
+        },
+        {
+          "id": "audio:ambient:fire_crackle",
+          "kind": "ambient",
+          "path": "audio/ambient/fire-crackle.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ambient-loop",
+          "_durationMs": 30000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Town ambient bed: low flame crackle, distant work sounds. Loop seamlessly."
+        },
+        {
+          "id": "audio:ambient:wind",
+          "kind": "ambient",
+          "path": "audio/ambient/wind.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ambient-loop",
+          "_durationMs": 30000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Adventure-map outdoor ambient: wind through grass and stone."
+        },
+        {
+          "id": "audio:ambient:birds",
+          "kind": "ambient",
+          "path": "audio/ambient/birds.ogg",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "ambient-loop",
+          "_durationMs": 30000,
+          "_channels": 2,
+          "_sampleRate": 44100,
+          "_desc": "Sparse bird calls layer for forest/grass tiles."
+        }
+      ]
+    }
+  ]
+}

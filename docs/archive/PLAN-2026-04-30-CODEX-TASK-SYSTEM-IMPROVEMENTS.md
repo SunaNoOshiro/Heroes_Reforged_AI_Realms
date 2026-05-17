@@ -26,7 +26,7 @@ This file is **self-contained**. Codex starts cold and should not need to load t
 7. **Do not edit any source code under `src/` or any schema under `content-schema/schemas/`.** This plan only mutates `tasks/` `.md` files, `scripts/tasks.mjs` (lint extension), `tasks/README.md`, and the registry/report regeneration outputs. If a step tempts you to edit anything else, stop.
 8. **Do not call `tasks:done` against any task.** This plan changes infrastructure, not execution state.
 
-Working directory for every command: repo root (`/Users/suna_no_oshiro/Documents/fun-gpt/Heroes_Reforged_AI_Realms`). Do not `cd` into subfolders.
+Working directory for every command: the repo root. Do not `cd` into subfolders.
 
 ---
 

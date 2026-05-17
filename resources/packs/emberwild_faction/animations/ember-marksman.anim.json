@@ -1,0 +1,106 @@
+{
+  "$schema": "heroes-reforged/animation.schema.json",
+  "schemaVersion": 1,
+  "id": "unit:ember_marksman:animset",
+  "kind": "unit",
+  "spriteSheetAssetId": "unit:ember_marksman:sprite",
+  "frameSize": {
+    "width": 128,
+    "height": 96
+  },
+  "anchor": {
+    "x": 0.5,
+    "y": 0.99
+  },
+  "sequences": {
+    "idle": {
+      "frames": [
+        0,
+        1,
+        0,
+        1
+      ],
+      "fps": 6,
+      "loop": true,
+      "events": []
+    },
+    "move": {
+      "frames": [
+        2,
+        4,
+        3,
+        5,
+        2,
+        4
+      ],
+      "fps": 10,
+      "loop": true,
+      "events": [
+        {
+          "frame": 0,
+          "kind": "sound",
+          "ref": "audio:ember_marksman:footstep"
+        },
+        {
+          "frame": 2,
+          "kind": "sound",
+          "ref": "audio:ember_marksman:footstep"
+        }
+      ]
+    },
+    "attack": {
+      "frames": [
+        6,
+        7,
+        7,
+        8
+      ],
+      "fps": 12,
+      "loop": false,
+      "events": [
+        {
+          "frame": 1,
+          "kind": "damage",
+          "ref": ""
+        },
+        {
+          "frame": 1,
+          "kind": "sound",
+          "ref": "audio:ember_marksman:attack"
+        }
+      ]
+    },
+    "hit": {
+      "frames": [
+        9,
+        0
+      ],
+      "fps": 12,
+      "loop": false,
+      "events": [
+        {
+          "frame": 0,
+          "kind": "sound",
+          "ref": "audio:ember_marksman:hit"
+        }
+      ]
+    },
+    "death": {
+      "frames": [
+        10,
+        11,
+        11,
+        11
+      ],
+      "fps": 10,
+      "loop": false,
+      "events": [
+        {
+          "frame": 1,
+          "kind": "sound",
+          "ref": "audio:ember_marksman:death"
+        }
+      ]
+    }
+  }
+}

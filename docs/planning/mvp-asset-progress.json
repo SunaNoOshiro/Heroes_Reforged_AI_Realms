@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "$comment": "Progress ledger for docs/planning/mvp-asset-deliverables.json. Written by `npm run assets:done -- <id>`. Each entry under `done` records when the asset was marked generated. Reset with `node scripts/assets.mjs reset <id>`.",
+  "done": {
+    "unit:ash_scout:sprite": {
+      "at": "2026-05-16T21:19:39.149Z"
+    },
+    "unit:ash_scout:animset": {
+      "at": "2026-05-16T21:19:39.289Z"
+    },
+    "unit:ash_scout:portrait": {
+      "at": "2026-05-16T21:21:42.583Z"
+    },
+    "unit:ash_scout:icon": {
+      "at": "2026-05-16T21:23:28.911Z"
+    },
+    "unit:cinder_scout:sprite": {
+      "at": "2026-05-16T21:32:38.257Z"
+    },
+    "unit:cinder_scout:animset": {
+      "at": "2026-05-16T21:32:38.381Z"
+    },
+    "unit:cinder_scout:portrait": {
+      "at": "2026-05-16T21:34:53.650Z"
+    },
+    "unit:cinder_scout:icon": {
+      "at": "2026-05-16T21:36:48.427Z"
+    },
+    "unit:ash_hound:sprite": {
+      "at": "2026-05-16T21:47:10.170Z"
+    },
+    "unit:ash_hound:animset": {
+      "at": "2026-05-16T21:47:10.295Z"
+    },
+    "unit:ash_hound:portrait": {
+      "at": "2026-05-16T21:49:30.082Z"
+    },
+    "unit:ash_hound:icon": {
+      "at": "2026-05-16T21:51:51.920Z"
+    },
+    "unit:pyre_hound:sprite": {
+      "at": "2026-05-16T22:03:34.023Z"
+    },
+    "unit:pyre_hound:animset": {
+      "at": "2026-05-16T22:03:34.149Z"
+    },
+    "unit:pyre_hound:portrait": {
+      "at": "2026-05-16T22:06:36.388Z"
+    },
+    "unit:pyre_hound:icon": {
+      "at": "2026-05-16T22:09:36.002Z"
+    },
+    "unit:ember_archer:sprite": {
+      "at": "2026-05-16T22:27:08.357Z"
+    },
+    "unit:ember_archer:animset": {
+      "at": "2026-05-16T22:27:08.482Z"
+    },
+    "unit:ember_archer:portrait": {
+      "at": "2026-05-16T22:31:22.238Z"
+    },
+    "unit:ember_archer:icon": {
+      "at": "2026-05-16T22:35:48.659Z"
+    },
+    "unit:ember_marksman:sprite": {
+      "at": "2026-05-16T22:56:43.918Z"
+    },
+    "unit:ember_marksman:animset": {
+      "at": "2026-05-16T22:56:44.040Z"
+    },
+    "unit:ember_marksman:portrait": {
+      "at": "2026-05-17T11:52:29.610Z"
+    },
+    "unit:ember_marksman:icon": {
+      "at": "2026-05-17T11:54:16.669Z"
+    },
+    "unit:cinder_knight:sprite": {
+      "at": "2026-05-17T12:02:24.659Z"
+    },
+    "unit:cinder_knight:animset": {
+      "at": "2026-05-17T12:02:24.797Z"
+    },
+    "unit:cinder_knight:portrait": {
+      "at": "2026-05-17T12:30:15.850Z"
+    },
+    "unit:cinder_knight:icon": {
+      "at": "2026-05-17T12:32:22.826Z"
+    }
+  }
+}

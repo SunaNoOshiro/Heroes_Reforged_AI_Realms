@@ -19,7 +19,7 @@ This file is **self-contained** — Codex starts cold and should not need to loa
 6. **After every step that mutates a task `.md` file under `tasks/`,** run `npm run generate:task-registry` to refresh the registry, then `npm run generate:task-system-report` to refresh the report. These two commands are idempotent; rerun them as a pair.
 7. **Stop on red.** If a verify step fails, stop. Do not "fix forward" by editing more files unless the failure is the *expected* failure described in this plan.
 
-Working directory for every command: repo root (`/Users/suna_no_oshiro/Documents/fun-gpt/Heroes_Reforged_AI_Realms`). Do not `cd` into subfolders.
+Working directory for every command: the repo root. Do not `cd` into subfolders.
 
 ---
 

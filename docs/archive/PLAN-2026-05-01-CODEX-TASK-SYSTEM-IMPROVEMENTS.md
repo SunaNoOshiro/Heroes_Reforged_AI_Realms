@@ -35,7 +35,7 @@ This file is **self-contained**. Codex starts cold and should not need to load t
 9. **Do not call `tasks:done` or `tasks:start` against any task.** This plan changes infrastructure, not execution state.
 10. **No new dependencies.** No `npm install`, no `package.json` script renames. Step 7 only adds a new script entry; do not modify existing ones.
 
-Working directory for every command: repo root (`/Users/suna_no_oshiro/Documents/fun-gpt/Heroes_Reforged_AI_Realms`). Do not `cd` into subfolders.
+Working directory for every command: the repo root. Do not `cd` into subfolders.
 
 ---
 
