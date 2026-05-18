@@ -1,12 +1,12 @@
 {
   "$schema": "heroes-reforged/animation.schema.json",
   "schemaVersion": 1,
-  "id": "unit:pyre_knight:animset",
+  "id": "unit:emberbinder:animset",
   "kind": "unit",
-  "spriteSheetAssetId": "unit:pyre_knight:sprite",
+  "spriteSheetAssetId": "unit:emberbinder:sprite",
   "frameSize": {
-    "width": 128,
-    "height": 128
+    "width": 96,
+    "height": 96
   },
   "anchor": {
     "x": 0.5,
@@ -39,12 +39,12 @@
         {
           "frame": 0,
           "kind": "sound",
-          "ref": "audio:pyre_knight:footstep"
+          "ref": "audio:emberbinder:footstep"
         },
         {
           "frame": 2,
           "kind": "sound",
-          "ref": "audio:pyre_knight:footstep"
+          "ref": "audio:emberbinder:footstep"
         }
       ]
     },
@@ -66,7 +66,7 @@
         {
           "frame": 1,
           "kind": "sound",
-          "ref": "audio:pyre_knight:attack"
+          "ref": "audio:emberbinder:attack"
         }
       ]
     },
@@ -81,7 +81,7 @@
         {
           "frame": 0,
           "kind": "sound",
-          "ref": "audio:pyre_knight:hit"
+          "ref": "audio:emberbinder:hit"
         }
       ]
     },
@@ -98,7 +98,7 @@
         {
           "frame": 1,
           "kind": "sound",
-          "ref": "audio:pyre_knight:death"
+          "ref": "audio:emberbinder:death"
         }
       ]
     }

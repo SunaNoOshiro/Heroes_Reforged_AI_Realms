@@ -6,11 +6,28 @@ import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { repoRoot } from "../lib/repo-utils.mjs";
 
-const LEDGER_PATH = path.join(repoRoot, "docs/planning/mvp-asset-progress.json");
-const MANIFEST_PATH = path.join(repoRoot, "docs/planning/mvp-asset-deliverables.json");
+const REAL_MANIFEST_PATH = path.join(repoRoot, "docs/planning/mvp-asset-deliverables.json");
+
+// Test isolation: the assets.mjs CLI reads the manifest from
+// ASSETS_MANIFEST_PATH and reads/writes the ledger at
+// ASSETS_PROGRESS_PATH when those env vars are set. The test suite
+// points both at temp paths in `before()` so the real repo files
+// (docs/planning/mvp-asset-deliverables.json and
+// docs/planning/mvp-asset-progress.json) are NEVER mutated by tests.
+// Without this, a crashed test run could leave the real ledger empty.
+let LEDGER_PATH = null;     // assigned in `before()`
+let MANIFEST_PATH = null;   // assigned in `before()`
 
 function runAssets(args, extraEnv = {}) {
   return spawnSync(process.execPath, ["scripts/assets.mjs", ...args], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    env: { ...process.env, ...extraEnv },
+  });
+}
+
+function runSeedTemplate(args, extraEnv = {}) {
+  return spawnSync(process.execPath, ["scripts/seed-sprite-template.mjs", ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: { ...process.env, ...extraEnv },
@@ -67,21 +84,34 @@ async function writeEmptyLedger() {
 }
 
 describe("scripts/assets.mjs", () => {
-  let savedLedger = null;
+  let tmpDir = null;
   let manifestExists = false;
 
   before(async () => {
+    // The real manifest is the source of truth for test fixtures
+    // (specific ids like `unit:ash_scout:sprite`, `tile:terrain:grass`,
+    // `music:town:emberwild` are asserted by these tests). Copy it
+    // into a temp directory so tests read from a fixture, not the
+    // canonical repo file.
     try {
-      savedLedger = await fs.readFile(LEDGER_PATH, "utf8");
-    } catch (e) {
-      if (e.code !== "ENOENT") throw e;
-    }
-    try {
-      await fs.access(MANIFEST_PATH);
+      await fs.access(REAL_MANIFEST_PATH);
       manifestExists = true;
     } catch {
       manifestExists = false;
     }
+    if (!manifestExists) return;
+
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "assets-test-fixture-"));
+    MANIFEST_PATH = path.join(tmpDir, "mvp-asset-deliverables.json");
+    LEDGER_PATH = path.join(tmpDir, "mvp-asset-progress.json");
+
+    await fs.copyFile(REAL_MANIFEST_PATH, MANIFEST_PATH);
+
+    // Point assets.mjs at the temp manifest + ledger via env vars.
+    // Inherited by every runAssets() / runSeedTemplate() subprocess
+    // through `{ ...process.env, ...extraEnv }`.
+    process.env.ASSETS_MANIFEST_PATH = MANIFEST_PATH;
+    process.env.ASSETS_PROGRESS_PATH = LEDGER_PATH;
   });
 
   beforeEach(async () => {
@@ -90,15 +120,15 @@ describe("scripts/assets.mjs", () => {
   });
 
   after(async () => {
-    if (savedLedger === null) {
-      await fs.rm(LEDGER_PATH, { force: true });
-    } else {
-      await fs.writeFile(LEDGER_PATH, savedLedger, "utf8");
+    delete process.env.ASSETS_MANIFEST_PATH;
+    delete process.env.ASSETS_PROGRESS_PATH;
+    if (tmpDir) {
+      await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
 
   test("manifest fixture is present (skip-guard)", () => {
-    assert.ok(manifestExists, `expected ${MANIFEST_PATH} to exist`);
+    assert.ok(manifestExists, `expected ${REAL_MANIFEST_PATH} to exist`);
   });
 
   test("status: exits 0 and reports overall + per-pack + per-kind totals", () => {
@@ -523,6 +553,87 @@ describe("scripts/assets.mjs", () => {
     ]);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /strip-A file not found/);
+  });
+
+  test("seed-template: composites the scaled reference into the INNER square of each cell", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-seed-template-"));
+    const reference = path.join(tmp, "reference-raw.png");
+    try {
+      const create = spawnSync(
+        "magick",
+        [
+          "-size", "512x512", "xc:#00ff00",
+          "-fill", "#2b2420", "-draw", "ellipse 256,300 65,160 0,360",
+          "-fill", "#c9b27a", "-draw", "circle 256,130 304,130",
+          reference,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(create.status, 0, create.stderr);
+
+      const r = runSeedTemplate([
+        `--reference=${reference}`,
+        "--type=humanoid",
+        "--chroma=green",
+        `--out-dir=${tmp}`,
+        "--json",
+      ]);
+      assert.equal(r.status, 0, r.stderr);
+      const payload = JSON.parse(r.stdout);
+      assert.equal(payload.seededTemplate, path.relative(repoRoot, path.join(tmp, "seeded-template.png")));
+      for (const name of [
+        "template-source.png",
+        "template-redrawn.png",
+        "reference-alpha.png",
+        "reference-safezone.png",
+        "seeded-template.png",
+      ]) {
+        await fs.access(path.join(tmp, name));
+      }
+
+      const identify = spawnSync(
+        "magick",
+        ["identify", "-format", "%wx%h", path.join(tmp, "seeded-template.png")],
+        { encoding: "utf8" },
+      );
+      assert.equal(identify.status, 0, identify.stderr);
+      assert.equal(identify.stdout, "2172x724");
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("seed-template: rejects empty references so silent paste failures fail loud", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-seed-template-empty-"));
+    const reference = path.join(tmp, "reference-empty.png");
+    try {
+      const create = spawnSync(
+        "magick",
+        ["-size", "512x512", "xc:none", reference],
+        { encoding: "utf8" },
+      );
+      assert.equal(create.status, 0, create.stderr);
+
+      const r = runSeedTemplate([
+        `--reference=${reference}`,
+        "--type=humanoid",
+        "--chroma=green",
+        `--out-dir=${tmp}`,
+        "--reference-key=none",
+      ]);
+      assert.equal(r.status, 1, `expected non-zero exit; stdout=${r.stdout} stderr=${r.stderr}`);
+      assert.match(r.stderr, /anchor-box cutout looks empty/);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
   });
 
   test("assemble --strict: fails (exit 1) on tight strips where characters touch cell boundaries", async (t) => {

@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:ember_archer:sprite",
   "frameSize": {
-    "width": 128,
+    "width": 96,
     "height": 96
   },
   "anchor": {

@@ -1,233 +1,213 @@
 # Asset-generation templates
 
-Visual layout guides loaded into the image_gen conversation as REFERENCE
-images. The AI uses them as a **literal underlay** — the codex loop
-asks image_gen to keep the template's chroma background AND boundary
-marks intact, painting only the character into each safe zone. The
-post-process step then strips the boundary marks back to chroma before
-the standard chroma-key removal runs.
+Visual layout guides used by the codex asset-generation loop. The
+seeder ([`scripts/seed-sprite-template.mjs`](../../../scripts/seed-sprite-template.mjs))
+builds every template **dynamically from constants** —
+[`LAYOUT`](../../../scripts/seed-sprite-template.mjs), `TYPE_DEFAULTS`,
+and `CHROMA_PROFILES` — and pastes the unit's canonical creature
+reference into a chroma-colored INNER square inside each cell. The
+PNGs in this directory are documentation-only snapshots of the
+seeder's output.
 
-Why literal-preserve instead of guide-only: cells become **deterministic**.
-`pick-poses.mjs --cell-mode=deterministic` crops by known x-coordinates
-(0, 362, 724, 1086, 1448, 1810, 2172) instead of running connected-
-components clustering. The picker never mis-assigns blobs to cells, and
-K=2 attempts give clean alternates per cell without semantic drift risk.
+## What's here
 
-These templates are **never** game runtime content. They're consumed by
-the codex asset-generation loop (see
-[`../codex-asset-generation-loop.md`](../codex-asset-generation-loop.md))
-via `view_image` before each strip generation call.
+One sample template PNG per chroma profile (3 total). All three are
+**layout-identical and color-varied** — same zones at the same
+coordinates, only the per-profile color set differs:
 
-## Filename convention
-
-```
-creature-strip-template-<TYPE>-<CHROMA>.png
-```
-
-- **TYPE** ∈ `humanoid | quadruped | heavy | winged` — picked from the
-  creature's body silhouette (see table below).
-- **CHROMA** ∈ `green | magenta | blue` — picked so the chroma-key
-  doesn't overlap the character's palette (otherwise chroma-key removal
-  eats part of the character).
-
-Total: 12 templates, all **2172×724** with 6 cells of **362×724**.
-
-This dimension matches `image_gen` (gpt-image-2)'s native output for
-3:1 horizontal requests. Matching the AI's native resolution means
-cell boundaries land exactly where the AI draws them — no rescaling
-drift between template and output.
-
-## TYPE — body silhouette
-
-Safe-zone shapes encode the **visual size hierarchy** of creatures
-(quadruped smallest, winged biggest). Per-creature output cell size is
-controlled separately by `_cell_dim` in the manifest; pick-poses
-normalizes per-creature so the cross-creature size feel comes from
-`_cell_dim`, not these templates. The template safe zones just give
-the AI an appropriate drawing area so it doesn't try to fill the
-whole 724-tall cell with a wolf.
-
-| Type | Safe-zone (W × H) | % cell area | Anchor | Use when |
+| File | Inner (chroma) | Boundary dividers | Middle (lighter chroma) | Outer (recovery) |
 |---|---|---|---|---|
-| `quadruped` | 280×224 | 24% | bottom (56 px from bottom edge) | hounds, wolves, big cats — wide low silhouette on four legs |
-| `humanoid` | 224×452 | 39% | bottom (56 px from bottom edge) | scouts, archers, mages, casters — tall standing pose |
-| `heavy` | 280×536 | 57% | bottom (56 px from bottom edge) | knights, wardens, captains, ogres — full plate, large |
-| `winged` | 304×504 | 58% | centered (110 px top + bottom) | phoenix, dragons, wyverns — biggest creatures, can fly |
+| `creature-strip-template-green.png` | green `#00ff00` | magenta `#ff00ff` | light green `#4dff4d` | red `#ff0000` |
+| `creature-strip-template-magenta.png` | magenta `#ff00ff` | yellow `#ffff00` | light magenta `#ff4dff` | blue `#0000ff` |
+| `creature-strip-template-blue.png` | blue `#0000ff` | yellow `#ffff00` | light blue `#4d4dff` | cyan `#00ffff` |
+
+All three also share a WHITE frame on all four sides of every cell
+(`#ffffff`, 201 px top + bottom, 20 px left + right) so each square
+appears as a standalone "box" with visible space around it.
+
+Regenerate via:
+
+```bash
+node scripts/generate-asset-templates.mjs
+```
+
+## Template anatomy
+
+Each 2172×724 strip is divided into 6 cells of 362×724. Per cell, the
+seeder draws **three visibly nested SQUARES (height = width)** + a
+WHITE frame on all four sides, identical across all unit types and
+chroma profiles (only the colors change). From outside-in per cell:
+
+1. **WHITE frame (hard boundary)** — `#ffffff`, top + bottom 201 px,
+   left + right 20 px. Wraps the OUTER square on every side so each
+   cell shows a standalone "square-in-square-in-square" layout. Any
+   character pixel in the WHITE frame is a LOUD failure. WHITE is
+   **not** flattened in post-process and serves as the
+   violation-detection signal.
+2. **OUTER square (recovery zone)** — `322×322` at `(20, 201)`.
+   Color is per-profile (red / blue / cyan). Character SHOULD NOT
+   be here; if it bleeds in, `pick-poses` logs the overflow but
+   still crops to the inner square. Soft fail.
+3. **MIDDLE square (safezone)** — `262×262`, inset 30 px on every
+   side from OUTER (at `(50, 231)`). Lighter chroma. Weapons,
+   cloak, extended limbs, FX ARE allowed here. Flattened to chroma
+   in post-process; pixels here become transparent after chroma-key.
+4. **INNER square (character footprint)** — `202×202`, inset 30 px
+   on every side from MIDDLE (at `(80, 261)`). Filled with pure
+   CHROMA. Character body MUST fit here. **No inner-square flatten
+   pass needed** — the chroma-key removal targets this square
+   directly.
+5. **BOUNDARY dividers** — 3 px stroke at `x = 362, 724, 1086, 1448,
+   1810`, drawn over every other layer. Mark cell edges (drawn
+   through WHITE side margins of adjacent cells, since OUTER doesn't
+   touch the cell edge horizontally).
+
+The unit's canonical creature reference is composited on top of the
+chroma-colored INNER square. Transparent padding around the creature
+lets the chroma show through, marking the silhouette outline that
+chroma-key removal will discard.
+
+## Reference-paste behavior
+
+The reference creature is **resized to fit inside the 202×202 INNER
+square** (aspect ratio preserved, longer dimension scaled to 202) and
+**centered both horizontally and vertically** inside the square.
+Transparent padding around the resized creature stays chroma.
+
+All three body types use `gravity = center` by default:
+
+| Type | Gravity | Use when |
+|---|---|---|
+| `humanoid` | center | every biped — scouts, archers, mages, knights, wardens, ogres |
+| `quadruped` | center | hounds, wolves, big cats — wide-low silhouette on four legs |
+| `colossal` | center | all flyers — dragons, phoenixes, wyverns, hydras, gryphons, harpies |
+
+The `--gravity` flag can override this (e.g. `--gravity=south` to
+push feet to the inner-square floor for a specific asset).
 
 Roster mapping (Emberwild MVP):
 
 | Unit ID | Type |
 |---|---|
-| ash_scout, cinder_scout, ember_archer, ember_marksman, emberbinder, fireshaper | `humanoid` |
+| ash_scout, cinder_scout, ember_archer, ember_marksman, emberbinder, fireshaper, cinder_knight, pyre_knight, warden, warden_captain | `humanoid` |
 | ash_hound, pyre_hound | `quadruped` |
-| cinder_knight, pyre_knight, warden, warden_captain | `heavy` |
-| phoenix, immortal_phoenix | `winged` |
+| phoenix, immortal_phoenix | `colossal` |
 
-## CHROMA — background color
+## CHROMA profiles
 
-| Chroma | Hex | Boundary mark | Safe-zone shade (post-process target) | Use when creature palette is dominated by |
-|---|---|---|---|---|
-| `green` | `#00ff00` | `#ff00ff` magenta | `#4dff4d` light green | orange, red, brown, charcoal, gold, ash — anything without significant green. Default for Emberwild. |
-| `magenta` | `#ff00ff` | `#00ff00` green | `#ff4dff` light magenta | green, forest, verdant — any future Verdant / Wildgrove / Tree-spirit faction |
-| `blue` | `#0000ff` | `#ffff00` yellow | `#4d4dff` light blue | magenta, hot-pink, fuchsia. Also a safe fallback when creature carries both green AND magenta. |
+Pick a profile so the colors don't overlap the character's palette
+(otherwise the flatten + chroma-key sequence eats part of the
+character).
 
-The **boundary mark color** and **safe-zone shade** both matter for
-post-processing: after AI generation, two `magick -fuzz X% -opaque`
-passes flatten them back to chroma before chroma-key removal runs:
+| Profile | Chroma (inner) | Boundary | Middle (lighter) | Outer (recovery) | Use when creature palette is dominated by |
+|---|---|---|---|---|---|
+| `green` | `#00ff00` | `#ff00ff` magenta | `#4dff4d` light green | `#ff0000` red | orange, red, brown, charcoal, gold, ash. **Default for Emberwild.** |
+| `magenta` | `#ff00ff` | `#ffff00` yellow | `#ff4dff` light magenta | `#0000ff` blue | green, forest, verdant — Verdant / Wildgrove / Tree-spirit factions |
+| `blue` | `#0000ff` | `#ffff00` yellow | `#4d4dff` light blue | `#00ffff` cyan | magenta, hot-pink, fuchsia AND ice (cyan/pale-blue palettes). Also safe fallback for mixed green + magenta. |
 
-1. `-fuzz 50% -fill <chroma> -opaque <boundary>` — removes cell
-   boundary lines. Fuzz needs to be wide because gpt-image-2
-   anti-aliases the lines heavily — the feather pixels are ~180
-   color units from the boundary color (e.g. `#A47291` 3px from a
-   `#ff00ff` core). Fuzz 50% catches both core and feather. Safe
-   for character palettes whose colors are >220 color units from
-   the BOUNDARY hex.
-2. `-fuzz 30% -fill <chroma> -opaque <safezone>` — normalizes the
-   safe-zone semi-transparent overlay. Important: gpt-image-2 doesn't
-   reproduce the safe-zone RECTANGLE at the exact same size across
-   attempts (drifts by ~50-100 px in height per attempt). The
-   color-specific flattening normalizes this — both attempts land at
-   uniform chroma after this pass, so the cell PNGs are consistent
-   regardless of safe-zone size drift.
+The OUTER color is **per-profile**, picked to be far from each
+profile's expected creature palettes:
 
-The character must NOT use either the boundary mark color or the
-safe-zone shade significantly. Chroma-color selection already
-guards against this when the chroma is picked sensibly.
+| Profile | Target creature palettes | OUTER | Why safe enough |
+|---|---|---|---|
+| green   | warm: orange/red/brown/charcoal/gold/ash (Emberwild) | red `#ff0000` | Emberwild's deepest red (pyre-red `#B82800`) is ~81 RGB units from pure red — just outside the 30 % fuzz radius of ~76. Bleed in the recovery zone is clipped anyway. |
+| magenta | green/forest/verdant | blue `#0000ff` | forest palettes have ~0 pure blue |
+| blue    | magenta/pink/fuchsia AND ice (cyan/pale-blue palettes) | cyan `#00ffff` | magenta-pink palettes have ~0 cyan. Ice palettes do contain cyan, but the OUTER zone is the recovery zone — anything that bleeds in is clipped intentionally. |
 
-## Template anatomy (shared across all 12)
+## Color extraction trade-offs
 
-- **Background:** filled with the chosen chroma color (so the AI sees
-  exactly what its output background should look like).
-- **Cell boundaries:** 6 cell columns separated by 3 px vertical lines
-  in the boundary mark color (magenta on green, green on magenta,
-  yellow on blue). At x = 362, 724, 1086, 1448, 1810.
-- **Safe zones:** per-cell, semi-transparent white rectangle whose
-  dimensions and position come from the TYPE table above. The
-  character's painted body must stay inside this rectangle; weapons /
-  cloak / hair may brush the boundary but not cross it.
-- **Silhouette hint:** a stick-figure shape drawn inside each safe
-  zone in the **boundary mark color** (same color as the cell
-  dividers). Per-type shapes: humanoid (head + body + arms + legs),
-  quadruped (oval body + head + tail + four legs), heavy (humanoid
-  in a wider safe zone), winged (humanoid + spread wings). The hint
-  tells the AI body-plan + anchor + facing more concretely than the
-  rectangle alone. **Why boundary-mark color:** the existing
-  `-fuzz 50% -opaque <boundary>` post-process pass flattens it back
-  to chroma along with the cell dividers — no extra step, no phantom
-  skeleton left behind where the painted character doesn't fully
-  cover the silhouette.
-- **No ground line, no horizontal divider** — ground anchoring emerges
-  naturally from the safe-zone's bottom edge.
+Each post-process flatten pass risks chewing character pixels whose
+RGB values fall inside its fuzz radius. Verified margins (lower = closer
+to the danger threshold; the fuzz radii are: BOUNDARY 50 % ≈ 127.5,
+MIDDLE 30 % ≈ 76.5, OUTER 30 % ≈ 76.5, WHITE 15 % ≈ 38.25):
+
+**Green profile** (default, Emberwild):
+- ✅ CHROMA `#00ff00` vs warm Emberwild palette: min ~300 RGB
+- ✅ BOUNDARY magenta vs warm: min ~233 RGB (well above 127.5)
+- ✅ MIDDLE light-green vs warm: min ~183 RGB
+- ⚠️  OUTER red vs pyre-red `#B82800`: ~81 RGB (5-unit margin above 76.5). Acceptable: OUTER is the recovery zone — character bleed there is clipped on crop anyway, and ember-orange `#F25C29` is ~102 RGB (safe).
+- ✅ WHITE vs ash-white `#E8E0D5`: ~57 RGB (19-unit margin above 38.25). 15 % fuzz catches the WHITE frame + its AA feather without touching ash-white character pixels.
+
+**Magenta profile** (forest/verdant — forward-looking):
+- ✅ BOUNDARY yellow `#ffff00` @ 50 % fuzz: forest greens like leaf-green `#4dff4d` are ~281 RGB from yellow (well outside the 127.5 fuzz radius). Forest green `#228b22` is ~252 RGB. Safe.
+- ✅ OUTER blue `#0000ff`: forest palettes have ~0 pure blue.
+- ✅ MIDDLE light-magenta + CHROMA magenta: forest palettes have ~0 magenta.
+
+**Blue profile** (magenta/pink/fuchsia + ice fallback):
+- ⚠️  OUTER cyan `#00ffff` overlaps ice creature cyans. Same trade-off as green→red: the OUTER zone is recovery, so this is acceptable. Body cyan accents only land inside the INNER square anyway.
+- OK for all other zones.
+
+## Post-process pipeline (per generated strip)
+
+Four flatten passes then chroma-key removal:
+
+```
+magick strip-X-raw-N.png \
+  -fuzz 50% -fill $CHROMA -opaque $BOUNDARY  \   # cell boundary lines
+  -fuzz 30% -fill $CHROMA -opaque $MIDDLE    \   # lighter-chroma safezone
+  -fuzz 30% -fill $CHROMA -opaque $OUTER     \   # per-profile recovery zone
+  -fuzz 15% -fill $CHROMA -opaque $WHITE     \   # WHITE frame (narrow fuzz)
+  strip-X-flat-N.png
+python remove_chroma_key.py --input strip-X-flat-N.png \
+  --key-color $CHROMA ...
+```
+
+The INNER square is **already chroma** — no inner flatten pass is
+needed. The WHITE frame is flattened at a **tight 15 % fuzz** —
+narrow enough to catch the frame + its anti-aliased feather but NOT
+character ash-white pixels (Emberwild's ash-white `#E8E0D5` is ~57
+RGB units from pure white, outside the 15 % fuzz radius of ~38).
+Without this 4th pass the WHITE frame would remain opaque after
+chroma-key removal and `pick-poses` would treat it as character.
+
+**Phase-2 violation detection** (does the agent paint into the
+WHITE frame?) must inspect the RAW pre-flatten strip BEFORE the
+flatten passes destroy the frame. Today this is a manual eyeball
+check; Phase-2 will automate it in `pick-poses`.
+
+Note the `--key-color $CHROMA` (NOT `--auto-key border`). After the
+flatten passes the strip's border is uniform chroma (no longer
+white), so `--auto-key border` would sample correctly here, but
+EXPLICIT `--key-color` is safer — it targets only the chroma area
+even if an attempt's border somehow drifted.
+
+Then `assets:assemble` with `--cell-mode=deterministic` crops by
+known cell x-coords (`0, 362, 724, 1086, 1448, 1810, 2172`) and
+scores K=2 attempts per cell to recombine the best per pose-slot.
 
 ## Codex-loop selection
 
 The codex prompt picks `TYPE` from the creature's body shape and
-`CHROMA` from its palette, then loads
-`creature-strip-template-${TYPE}-${CHROMA}.png` via `view_image` and
-passes it (alongside a per-character identity portrait) as the AI's
-visual reference for each strip generation.
+`CHROMA` from its palette, generates (or reuses) the canonical unit
+reference, then invokes:
 
-Post-processing chain after AI generates a strip:
-
-1. `magick … -fuzz 12% -fill <chroma> -opaque <boundary>` — flatten
-   boundary lines back to chroma so chroma-key removal treats them as
-   background.
-2. `remove_chroma_key.py --auto-key border` — produces alpha. The
-   wider tolerance also catches the safe-zone semi-transparent overlay
-   (lighter shade of chroma) as background.
-3. `pick-poses.mjs --cell-mode=deterministic` — crops by known cell
-   x-coords (362 px wide cells starting at x=0) and scores K=2
-   alternates per cell for picking.
-
-## Regenerating the templates
-
-All 12 are authored by running the recipe below from this folder.
-Cell dividers and silhouettes share the boundary-mark color (`MARK`)
-so a single 3 px stroke pass paints both, and the existing
-fuzz-50 boundary-flatten post-process erases the silhouette along
-with the dividers in one go.
-
-```bash
-for TYPE in humanoid quadruped heavy winged; do
-  case $TYPE in
-    humanoid)  X1=69;  Y1=216; X2=293; Y2=668 ;;   # 224x452 anchored low
-    quadruped) X1=41;  Y1=444; X2=321; Y2=668 ;;   # 280x224 anchored low
-    heavy)     X1=41;  Y1=132; X2=321; Y2=668 ;;   # 280x536 anchored low
-    winged)    X1=29;  Y1=110; X2=333; Y2=614 ;;   # 304x504 centered
-  esac
-
-  # silhouette per type — centered at cx=181 within each 362-wide cell
-  case $TYPE in
-    humanoid)  SILH=(
-      "line  181,286    181,480"   "line  181,320    101,410"
-      "line  181,320    261,410"   "line  181,480    131,640"
-      "line  181,480    231,640"   "circle 181,256   211,256"
-    ) ;;
-    quadruped) SILH=(
-      "ellipse 181,540  110,40 0,360" "ellipse 281,540  25,20 0,360"
-      "line    71,540   50,510"       "line    101,580  101,660"
-      "line    141,580  141,660"      "line    221,580  221,660"
-      "line    261,580  261,660"
-    ) ;;
-    heavy)     SILH=(
-      "line  181,220    181,480"   "line  181,240    90,440"
-      "line  181,240    272,440"   "line  181,480    130,640"
-      "line  181,480    232,640"   "circle 181,180   221,180"
-    ) ;;
-    winged)    SILH=(
-      "line  181,200    181,500"   "line  181,500    131,600"
-      "line  181,500    231,600"   "line  181,230    60,200"
-      "line  181,230    70,260"    "line  181,230    302,200"
-      "line  181,230    292,260"   "circle 181,170   211,170"
-    ) ;;
-  esac
-
-  for CHROMA in green magenta blue; do
-    case $CHROMA in
-      green)   BG="#00ff00"; MARK="#ff00ff" ;;
-      magenta) BG="#ff00ff"; MARK="#00ff00" ;;
-      blue)    BG="#0000ff"; MARK="#ffff00" ;;
-    esac
-
-    SAFEZONE_ARGS=(); SILH_ARGS=()
-    for dx in 0 362 724 1086 1448 1810; do
-      SAFEZONE_ARGS+=(-draw "rectangle $((X1+dx)),${Y1} $((X2+dx)),${Y2}")
-      for s in "${SILH[@]}"; do
-        # Translate xy pairs by +dx. For `ellipse cx,cy rx,ry start,end`
-        # only the first comma-pair is xy; rx,ry and angles must NOT
-        # be shifted. For line/rectangle/circle all comma-pairs are xy.
-        TRANS=$(echo "$s" | awk -v dx=$dx '{
-          verb=$1
-          for(i=2;i<=NF;i++){
-            if($i~/,/){
-              if(verb=="ellipse" && i>2) continue
-              split($i,p,","); $i=(p[1]+dx)","p[2]
-            }
-          }
-          print
-        }')
-        SILH_ARGS+=(-draw "$TRANS")
-      done
-    done
-
-    magick -size 2172x724 "xc:$BG" \
-      \( -size 2172x724 xc:none -fill "rgba(255,255,255,0.30)" \
-         "${SAFEZONE_ARGS[@]}" \
-      \) -composite \
-      -strokewidth 3 -stroke "$MARK" -fill none \
-      -draw "line 362,0 362,724"   -draw "line 724,0 724,724" \
-      -draw "line 1086,0 1086,724" -draw "line 1448,0 1448,724" \
-      -draw "line 1810,0 1810,724" \
-      "${SILH_ARGS[@]}" \
-      "creature-strip-template-${TYPE}-${CHROMA}.png"
-  done
-done
+```
+npm run --silent assets:seed-template -- \
+  --reference=$WORK/unit-references/<slug>/reference-alpha.png \
+  --type=<TYPE> --chroma=<CHROMA> --out-dir=$ASSET_WORK
 ```
 
-## Future templates
+The seeder chroma-removes the reference if needed, resizes it into
+the inner square, recreates the 2172×724 layout from constants, and
+composites the same cutout onto all 6 inner squares. The resulting
+`$ASSET_WORK/seeded-template.png` is loaded via `view_image` before
+each strip-generation call. The same canonical reference is also
+loaded for unit-portrait and unit-icon generation so all three unit
+assets share one identity.
 
-- Per-pose silhouette overlay templates (one per cell with a faint ghost
-  of the target pose shape) — would further constrain pose layout but
-  needs per-cell authoring effort. Not yet implemented.
-- A `colossal` type (e.g. 360×360 centered) for hydra / titan / leviathan
-  tier when those creatures land in the manifest.
+## Why dynamic instead of hand-authored
+
+- **Single source of truth.** The seeder code IS the spec. No
+  pre-rendered PNG can drift from the constants.
+- **Cheap to extend.** Adding a new chroma profile or body type is a
+  constants edit — no need to hand-author 3 new PNGs.
+- **Smaller repo.** 3 sample PNGs for visual documentation, down from
+  the previous 9 hand-authored stick-figure templates.
+- **Graceful degradation.** Three nested SQUARES + a WHITE frame on
+  all 4 sides give the model an explicit "fit-here" affordance (the
+  chroma inner square) while still tolerating limb / weapon overflow
+  into the MIDDLE safezone and recovering from minor bleed into the
+  per-profile OUTER recovery zone. Only the WHITE frame fails loudly.
+- **One fewer flatten pass.** Inner square is chroma, so it dissolves
+  directly under the chroma-key step — no per-profile inner-flatten
+  pass needed in post-process.

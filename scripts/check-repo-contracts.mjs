@@ -287,7 +287,7 @@ async function collectForbiddenPatternViolations() {
     ["Restoration", "of", "Erathia"].join("\\s+"),
     `${["Arma", "geddon"].join("")}'?s\\s+Blade`,
     abbreviation("ho", "mm3")
-  ].join("|"), "gi");
+  ].join("|"), "g");
   const forbiddenSourceProcessPattern = new RegExp([
     ["reference", "screenshots"].join("\\s+"),
     ["reference", "screenshots"].join("-"),

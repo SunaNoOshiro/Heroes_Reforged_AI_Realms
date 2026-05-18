@@ -103,6 +103,72 @@ For each asset:
     TARGET="resources/packs/$PACK/$REL"
     mkdir -p "$(dirname "$TARGET")"
 
+2b. For unit visuals, ensure there is ONE canonical generated creature
+    reference for the unit before making sprite / portrait / icon
+    assets. This reference is the identity anchor for every visual asset
+    of that unit.
+
+    Derive the unit slug and shared reference folder:
+
+        UNIT_SLUG=""
+        UNIT_REF_DIR=""
+        UNIT_REFERENCE=""
+        if [[ "$ID" == unit:*:* ]]; then
+          UNIT_SLUG="${ID#unit:}"
+          UNIT_SLUG="${UNIT_SLUG%%:*}"
+          UNIT_REF_DIR="$WORK/unit-references/$UNIT_SLUG"
+          UNIT_REFERENCE="$UNIT_REF_DIR/reference-alpha.png"
+          mkdir -p "$UNIT_REF_DIR"
+        fi
+
+    If this is a `creature-sprite`, `unit-portrait`, or `unit-icon`
+    asset and `$UNIT_REFERENCE` does not exist yet, generate it FIRST
+    with the built-in image_gen tool. Choose `CHROMA` / `CHROMA_NAME`
+    with the same rule used later in step 4 (default green, magenta for
+    green-heavy subjects, blue for magenta-heavy subjects). Use the
+    subject block from `$ASSET_WORK/prompt.txt`, but override the
+    current role framing:
+
+        CANONICAL CREATURE REFERENCE for all visuals of this unit.
+        Full-body character reference, clean neutral pose, facing right,
+        same final design that sprite sheet, portrait, and icon must use.
+        Show the complete silhouette, weapon, armor/clothing, face/head,
+        body proportions, palette, and material rendering.
+        No scene, no extra characters, no text.
+
+        Render on a perfectly flat solid ${CHROMA} chroma-key background
+        for background removal. The background must be one uniform color
+        with no shadows, gradients, texture, reflections, floor plane, or
+        lighting variation. Keep the subject fully separated with crisp
+        edges and generous padding. Do not use ${CHROMA} anywhere in the
+        subject. No cast shadow, no contact shadow, no reflection, no
+        watermark, and no text. The bright ${CHROMA} field is a chroma-key
+        marker, NOT lighting and NOT magical aura — do not paint any
+        ${CHROMA} glow, flame, halo, rune-light, particle, or aura onto
+        the character; the subject's magical signature (if any) uses only
+        the colors named in the subject block's palette.
+
+    Save the raw generated image and alpha cutout. Use the standard
+    chroma-key flags — do NOT add `--edge-contract 1` here, even for
+    glow-emitting units on blue chroma. Edge-contract shrinks the
+    alpha matte by 1 px before feathering, which combined with
+    `--despill` over-eats character pixels that carry subtle chroma
+    undertones (the AI bleeds blue into warm-palette characters as
+    faint ambient shading, even with the STRICT CONTAINMENT directive
+    in place). Reserve `--edge-contract 1` for the chroma-fringe
+    retry path documented in step 6a — never as a first-pass default.
+
+        cp "$GEN_REFERENCE" "$UNIT_REF_DIR/reference-raw.png"
+        python "$HOME/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py" \
+          --input "$UNIT_REF_DIR/reference-raw.png" \
+          --out "$UNIT_REFERENCE" \
+          --auto-key border --soft-matte \
+          --transparent-threshold 12 --opaque-threshold 220 --despill
+
+    For later unit assets, do NOT generate a new creature identity.
+    Reuse `$UNIT_REFERENCE`. This is what keeps sprite, portrait, and
+    icon looking like one character instead of three close variants.
+
 3. Decide target dimensions and alpha policy from $ROLE. Use this table:
 
    creature-sprite      → sheet 768x480, cell 128x96, alpha REQUIRED, see "sprite-sheet special case" below
@@ -143,10 +209,27 @@ For each asset:
        texture, reflections, floor plane, or lighting variation. Keep the subject
        fully separated with crisp edges and generous padding. Do not use ${CHROMA}
        anywhere in the subject. No cast shadow, no contact shadow, no reflection,
-       no watermark, and no text.
+       no watermark, and no text. The bright ${CHROMA} field is a chroma-key marker,
+       NOT lighting and NOT magical aura — do not paint any ${CHROMA} glow, flame,
+       halo, rune-light, particle, or aura onto the character; the subject's
+       magical signature (if any) uses only the colors named in the subject's palette.
 
    If the role forbids alpha (hex-tile, town-panorama, screen-backdrop): no chroma-key
    suffix. Generate opaque on the natural environment background.
+
+   Unit portrait / icon identity rule: when `$ROLE` is `unit-portrait`
+   or `unit-icon`, load `$UNIT_REFERENCE` into the conversation before
+   the image_gen call and append:
+
+       Use the loaded canonical creature reference as the strict identity
+       source. This asset must depict the SAME character: same face/head,
+       body proportions, armor/clothing, weapon design, palette, material
+       rendering, and lighting direction. Adapt only the framing required
+       by this role (`unit-portrait` or `unit-icon`); do not redesign the
+       character and do not introduce a variant.
+
+   Creature sprites skip the generic generation in steps 4-7 and use the
+   sprite-sheet special case below after `$UNIT_REFERENCE` exists.
 
 5. Generate with the built-in `image_gen` tool. The skill saves to
    `$CODEX_HOME/generated_images/<name>.png`. Note the returned path as $GEN.
@@ -162,7 +245,11 @@ For each asset:
          --transparent-threshold 12 --opaque-threshold 220 --despill
 
        Validate the alpha by spot-checking corners; if a fringe remains, retry the
-       call once with `--edge-contract 1`.
+       call once with `--edge-contract 1`. Edge-contract is ONLY for the
+       chroma-fringe retry path — adding it to the first-pass default (including
+       for glow-emitting blue-chroma units) gutted character interiors in
+       practice. Reach for it only when you can SEE a fringe on the standard
+       pass.
 
        Set SRC="$ASSET_WORK/alpha.png".
 
@@ -227,11 +314,13 @@ For each asset:
      - STRIP A (cells 0-5, top row) = idle + locomotion poses
      - STRIP B (cells 6-11, second row) = combat + death poses
 
-   Strip B MUST be generated with strip A as a visual reference (via the
-   built-in view_image tool — load strip A into conversation context FIRST,
-   then ask image_gen to keep the same character) so the character identity
-   is identical across both strips: same face, body, armor, weapon, palette,
-   scale, lighting direction.
+   Both strips MUST be generated from the same seeded reference template:
+   a deterministic 2172×724 layout whose 6 INNER boxes already contain
+   the same cropped, scaled creature cutout. Strip B should NOT use
+   strip A as its main identity reference; re-load the seeded template
+   and alpha reference so combat/death frames inherit the same scale,
+   INNER box placement, face, armor, weapon, palette, and lighting as
+   strip A.
 
    IMPORTANT — K=2 ATTEMPTS PER STRIP: each strip is generated TWICE (two
    image_gen calls with the same prompt). The contour-aware picker
@@ -240,6 +329,16 @@ For each asset:
    total (2 per strip) vs. 2 calls + retries on failure. Usually cheaper
    than a single retry, and far more resilient — a single bad pose in
    one attempt no longer forces a whole-strip regen.
+
+   DO NOT short-circuit K=2. Always generate both attempts before
+   inspecting either one. The picker needs both to score alternates per
+   cell — if you only run one attempt because it "looked fine", the
+   picker has no fallback for any cell that turns out to be bad in
+   contact-sheet review. Conversely, do NOT retry image_gen mid-strip
+   on a transient API error; just generate the second attempt as
+   planned. The only legitimate regen trigger is the
+   `no pose blob detected` failure described in the retry-prompt
+   section below.
 
    The assets:prompt output already enumerates all 12 cells with their pose
    directives and a "strip" field that says which strip each cell belongs to.
@@ -250,197 +349,334 @@ For each asset:
 
    Pick TWO axes for this creature:
 
-   (a) TYPE — body silhouette. Drives the safe-zone shape in the
-       template. Inspect the asset's _subject.archetype and physique:
+   (a) TYPE — body-plan tag. The LAYOUT is IDENTICAL across all three
+       types. Each 362×724 cell has THREE visibly nested SQUARES
+       (height = width) plus a WHITE frame on ALL FOUR sides (hard
+       boundary):
+         - WHITE frame  top 201 px, bottom 201 px, left 20 px, right
+                        20 px — wraps the OUTER square on every side
+                        so each cell shows a clear standalone
+                        "square-in-square-in-square" layout. Any
+                        character pixel in white is a LOUD fail.
+         - OUTER square 322×322 at (20, 201). Filled with a per-profile
+                        distinct color (red / blue / cyan — see CHROMA
+                        table). Recovery zone: character SHOULD NOT
+                        be here; if it bleeds in, the bleed detector
+                        logs the overflow but pick-poses still crops
+                        to the inner box. Soft fail.
+         - MIDDLE square 262×262 at (50, 231), inset 30 px on every
+                        side from OUTER. Filled with lighter chroma.
+                        Safezone — weapons, cloak, extended limbs,
+                        FX ARE allowed here.
+         - INNER square 202×202 at (80, 261), inset 30 px on every
+                        side from MIDDLE. Filled with pure CHROMA.
+                        Character body MUST fit here. (No
+                        inner-flatten pass needed in post-process:
+                        this box is already chroma.)
+       All three zones are SQUARES (height = width). The reference
+       creature is always centered (both horizontally and vertically)
+       inside the inner square. Type is currently a tag used by future
+       per-type prompt tweaks; the seeded template PNG layout itself
+       is identical across types.
 
-       quadruped   — hounds, wolves, big cats, bears (wide low on 4 legs)
-                     SAFE ZONE 280×224, anchored low — SMALLEST creatures
-       humanoid    — scouts, archers, mages, casters (tall standing)
-                     SAFE ZONE 224×452, anchored low — medium-sized
-       heavy       — knights, wardens, captains, ogres (full plate, large)
-                     SAFE ZONE 280×536, anchored low — large
-       winged      — phoenix, dragons, wyverns (wide tall, flying/hovering)
-                     SAFE ZONE 304×504, centered — BIGGEST creatures
+       quadruped   — hounds, wolves, big cats, bears (wide low on 4 legs).
+       humanoid    — every biped: scouts, archers, mages, casters,
+                     knights, wardens, captains, ogres.
+       colossal    — phoenix, dragons, wyverns, hydras, titans,
+                     gryphons, harpies — ANY flyer.
 
-       Safe-zone sizes encode the visual size hierarchy. pick-poses
-       normalizes per-creature so cross-creature size feel actually
-       comes from each creature's _cell_dim in the manifest; the
-       template just gives the AI an appropriately-sized drawing area.
+       The agent sees three visibly nested SQUARES per cell (each
+       wrapped by a WHITE frame on every side): OUTER (red / blue /
+       cyan per profile) → MIDDLE (lighter chroma) → INNER (pure
+       chroma — character body fits here). The character's body fits
+       inside the 202×202 INNER square, NOT the 262×262 MIDDLE or
+       322×322 OUTER. Weapons, cloak, extended limbs may extend into
+       the MIDDLE square; they MUST NOT touch the OUTER square and
+       MUST NOT touch the WHITE frame.
 
-       Save:  TYPE="humanoid"   # or quadruped / heavy / winged
+       Cross-creature size variation (a phoenix should look bigger
+       than a hound at render time) comes from each unit's _cell_dim
+       at sprite-sheet assembly time, NOT from the template. The
+       template's job is consistency across the 6 cells of one strip,
+       not absolute scale across creatures.
+
+       The seeded cutout gives Imagegen a concrete size lock before
+       animation: it should animate the body inside this footprint, not
+       invent larger per-cell boxes or resize the character between
+       cells. pick-poses still normalizes per-creature so cross-creature
+       size feel comes from each creature's _cell_dim in the manifest.
+
+       Save:  TYPE="humanoid"   # or quadruped / colossal
 
    (b) CHROMA — chroma-key color. Must NOT overlap the creature's
-       palette, or removal eats part of the character. Each chroma
-       has a paired BOUNDARY mark color used on the template's cell
-       boundary lines — that color must ALSO be safe (not in the
-       creature's palette), because the post-process step flattens
-       boundary pixels back to chroma. SAFEZONE is the lighter
-       shade that the template's semi-transparent safe-zone
-       rectangles render as (≈ 30% white + 70% chroma) — the AI's
-       reproduction drifts in safe-zone SIZE between attempts, so
-       we flatten this shade to chroma in post-process to normalize:
+       palette, or removal eats part of the character. Each profile
+       has FOUR colors: CHROMA (INNER box fill — also the chroma-key
+       target), BOUNDARY (cell dividers), MIDDLE (lighter chroma —
+       safezone ring), and OUTER (recovery zone — per-profile
+       distinct color). BOUNDARY, MIDDLE, and OUTER all get flattened
+       to CHROMA in post-process before chroma-key removal — they
+       must each be safe vs the creature's palette. WHITE is the hard
+       boundary (top/bottom bands) and is NEVER flattened — its
+       presence after generation is the violation signal.
 
-       CHROMA="#00ff00"  CHROMA_NAME="green"    BOUNDARY="#ff00ff"  SAFEZONE="#4dff4d"  # default — for orange/red/brown/charcoal/gold/ash palettes (Emberwild)
-       CHROMA="#ff00ff"  CHROMA_NAME="magenta"  BOUNDARY="#00ff00"  SAFEZONE="#ff4dff"  # for green/forest/verdant palettes
-       CHROMA="#0000ff"  CHROMA_NAME="blue"     BOUNDARY="#ffff00"  SAFEZONE="#4d4dff"  # for magenta/hot-pink palettes, or as a safe fallback
+       CHROMA="#00ff00"  CHROMA_NAME="green"    BOUNDARY="#ff00ff"  MIDDLE="#4dff4d"  OUTER="#ff0000"  # default — for orange/red/brown/charcoal/gold/ash palettes (Emberwild); red outer is safe-ish vs warm palettes (pyre-red is just outside the 30 % fuzz radius of pure red)
+       CHROMA="#ff00ff"  CHROMA_NAME="magenta"  BOUNDARY="#ffff00"  MIDDLE="#ff4dff"  OUTER="#0000ff"  # for green/forest/verdant palettes; YELLOW boundary (not green) so 50 % fuzz doesn't chew forest leaf-greens; blue outer is safe vs forest
+       CHROMA="#0000ff"  CHROMA_NAME="blue"     BOUNDARY="#ffff00"  MIDDLE="#4d4dff"  OUTER="#00ffff"  # for magenta/hot-pink palettes AND ice creatures (cyan/pale-blue palettes); cyan outer overlaps ice palettes, but the OUTER zone is the recovery zone — character bleed there is intentionally clipped
 
-       Default to green unless the creature carries significant green
-       or magenta. Save CHROMA, CHROMA_NAME, BOUNDARY, AND SAFEZONE
-       for the steps below.
+       OUTER is per-profile, picked so it does not overlap each
+       profile's expected creature palette. Even when bleed into the
+       OUTER zone is unavoidable (e.g. for green-profile creatures
+       with pyre-red accents), the OUTER zone is the "soft fail"
+       recovery zone — bleed pixels are clipped during cropping, so
+       a flatten that touches some character pixels there is fine.
 
-   Roster mapping for the Emberwild MVP (all use CHROMA=green):
+       Default to green unless (a) the creature carries significant
+       green or magenta in its palette, OR (b) the creature is
+       GLOW-EMITTING — fire-mage, light-caster, lightning, sun-ember,
+       or any unit whose visual signature includes a bright emissive
+       flame, orb, halo, rune-light, or aura on or around the body.
+       For (b), prefer BLUE chroma — blue is visually contradictory
+       with warm-glow signatures, so the AI will not bleed it into
+       the subject (whereas green reads as "magical aura" and ends up
+       painted onto the character even when the prompt forbids it).
+       Save CHROMA, CHROMA_NAME, BOUNDARY, MIDDLE, AND OUTER for the
+       steps below.
 
-       humanoid:  ash_scout, cinder_scout, ember_archer, ember_marksman,
-                  emberbinder, fireshaper
-       quadruped: ash_hound, pyre_hound
-       heavy:     cinder_knight, pyre_knight, warden, warden_captain
-       winged:    phoenix, immortal_phoenix
+   Roster mapping for the Emberwild MVP:
 
-   ----- GENERATE IDENTITY PORTRAIT (once per asset, BEFORE strips) -----
+       CHROMA=green   (no glow signature):
+         humanoid:  ash_scout, cinder_scout, ember_archer,
+                    cinder_knight, warden, warden_captain
+         quadruped: ash_hound, pyre_hound
+
+       CHROMA=blue    (rule (b) — glow signature on or around body):
+         humanoid:  emberbinder       (ember-orb staff, floating orb
+                                       glow in every frame)
+                    fireshaper        (rune-light on hands / glyphs
+                                       at feet during cast)
+                    pyre_knight       (heated-iron emissive seams in
+                                       armor; ember-veins through
+                                       plate)
+                    ember_marksman    (ember-tipped arrows visible
+                                       mid-pose; bowstring spark)
+         colossal:  phoenix, immortal_phoenix
+                                      (full-body flame plumage; the
+                                       entire silhouette is emissive)
+
+   ----- USE CANONICAL GENERATED REFERENCE (BEFORE strips) -----
 
    Identity drift between attempts is the biggest quality problem with
-   text-only multi-pose prompts. To lock the character's face/armor/
-   weapon/palette before any strip generation, do ONE image_gen call
-   that produces a clean, head-to-toe, neutral-pose portrait of the
-   creature on a flat chroma background. Every strip call that follows
-   will use this portrait as the IDENTITY REFERENCE (via the most
-   recently generated_images output OR an explicit view_image), so
-   each pose looks like the same character.
+   text-only multi-pose prompts. Use the full-body creature reference
+   generated in step 2b as the identity/scale source for this sprite.
+   It is the same reference that unit portraits and unit icons load, so
+   the whole unit asset family reads as one character. It can be either
+   an alpha PNG or a flat-background image; the seeding script can
+   auto-remove a border-sampled background when needed.
 
-   Prompt for the identity portrait:
+   Put that existing reference path in a variable. Examples:
 
-       {full subject block from $ASSET_WORK/prompt.txt — describing the character}
+       REFERENCE="$UNIT_REFERENCE"                         # canonical generated unit reference
+       REFERENCE=".tmp/<previous-run>/<unit>/reference.png" # existing generated reference
 
-       Single full-body portrait of this character standing in a
-       neutral, relaxed idle pose — facing 3/4 toward the viewer's
-       right, weight on both feet, weapon held at the ready but not
-       drawn, eyes forward, expression calm and focused.
+   ----- BUILD SEEDED SAFE-ZONE TEMPLATE (deterministic, BEFORE strips) -----
 
-       Output image: 1024 × 1024 pixels, character centered, feet
-       near the bottom edge with a small visible footing zone,
-       crown of the head ~120 px below the top edge. The character
-       occupies roughly the central 60% of the canvas width.
+   Run the template-seeding script. It builds the 2172×724 layout
+   dynamically from constants — WHITE frame on all four sides of
+   each cell (top + bottom 201 px, left + right 20 px), OUTER square
+   (322×322 per cell, per-profile color red / blue / cyan — recovery
+   zone), MIDDLE square (262×262, lighter chroma — safezone for
+   weapons/extras), INNER square (202×202, pure CHROMA — character
+   footprint), and BOUNDARY-colored cell dividers. Each nested zone
+   is uniformly inset 30 px from the next, and all three zones are
+   SQUARES (height = width). The seeder then crops/resizes the
+   existing reference into the inner square and composites the same
+   scaled creature on top of all 6 inner squares:
 
-       Render on a perfectly flat solid ${CHROMA} chroma-key
-       background for background removal. The background must be
-       one uniform color with no shadows, gradients, texture,
-       reflections, floor plane, or lighting variation. Keep the
-       subject fully separated with crisp edges and generous padding.
-       Do not use ${CHROMA} anywhere in the subject. No cast shadow,
-       no contact shadow, no reflection, no watermark, and no text.
+       npm run --silent assets:seed-template -- \
+         --reference="$REFERENCE" \
+         --type="$TYPE" \
+         --chroma="$CHROMA_NAME" \
+         --out-dir="$ASSET_WORK" \
+         --reference-key=auto
 
-   Run the call, save the result, and chroma-key remove it. This
-   portrait is REFERENCE-ONLY — it never gets written to the sprite
-   sheet. Its sole purpose is to anchor the AI's mental model of the
-   character before the multi-pose strip calls:
+   The command writes:
 
-       cp "$GEN_PORTRAIT" "$ASSET_WORK/identity-portrait-raw.png"
-       python "$HOME/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py" \
-         --input "$ASSET_WORK/identity-portrait-raw.png" \
-         --out "$ASSET_WORK/identity-portrait.png" \
-         --auto-key border --soft-matte --transparent-threshold 12 \
-         --opaque-threshold 220 --despill
+       $ASSET_WORK/template-source.png       # dynamically built base (WHITE + OUTER + MIDDLE + BOUNDARY)
+       $ASSET_WORK/template-redrawn.png      # base + CHROMA-filled INNER boxes drawn per cell
+       $ASSET_WORK/reference-alpha.png       # existing reference with alpha
+       $ASSET_WORK/reference-safezone.png    # scaled inner-box-sized cutout (filename kept for back-compat)
+       $ASSET_WORK/seeded-template.png       # final Imagegen layout reference
 
-   ----- LOAD TEMPLATE + IDENTITY PORTRAIT INTO CONTEXT -----
+   Before using it, inspect the seeded template:
 
-   BEFORE the first strip image_gen call, load BOTH references into
-   the conversation in this order — template first (so AI registers
-   the layout), portrait second (so it's the most recent image and
-   most strongly weighted as the identity anchor):
+       view_image "$ASSET_WORK/seeded-template.png"
 
-       view_image docs/planning/asset-generation-templates/creature-strip-template-${TYPE}-${CHROMA_NAME}.png
-       view_image "$ASSET_WORK/identity-portrait.png"
+   Confirm that all 6 pasted creatures are the same size, sit fully
+   inside their CHROMA-colored INNER squares (202×202), and that the
+   surrounding MIDDLE square (262×262, lighter chroma) + OUTER square
+   (322×322, per-profile color) + WHITE frame (all four sides) are
+   intact in every cell. The character should visibly occupy the
+   inner square and only the inner square. If the fit is too large,
+   re-run `assets:seed-template` with `--fit=WxH` reduced by 10-15
+   px and rebuild. If it is too small, increase `--fit` slightly but
+   never let the reference exceed the MIDDLE square (262×262).
 
-   The template is a 2172×724 reference image showing:
-     - Background filled with the chosen chroma-key color
-     - 6 cell columns separated by contrasting vertical boundary lines
-       in the BOUNDARY color (at x = 362, 724, 1086, 1448, 1810)
-     - A per-cell "safe zone" — semi-transparent white rectangle whose
-       dimensions and position match the chosen TYPE (table above).
-       The character's painted body must stay inside this rectangle;
-       weapons/cloak/hair may brush but not cross it. Ground anchoring
-       emerges from the rectangle's bottom edge for humanoid /
-       quadruped / heavy; winged stays centered for flying poses.
-     - A per-cell stick-figure SILHOUETTE HINT inside each safe zone,
-       drawn in the same BOUNDARY color. It's a body-plan / anchor /
-       facing cue (humanoid stickman, quadruped oval+4legs, etc.) —
-       the AI paints its character ON TOP of this hint, NOT around it.
-       The hint is in BOUNDARY color on purpose so the post-process
-       boundary-flatten pass erases any pixels the character doesn't
-       fully cover.
+   ----- LOAD SEEDED TEMPLATE + IDENTITY PORTRAIT INTO CONTEXT -----
 
-   2172×724 is gpt-image-2's NATIVE 3:1 horizontal output size — the
-   AI will produce strips at this dimension naturally, and cell
-   boundaries land at the template's x-coordinates without rescaling.
+   BEFORE every strip image_gen call, load BOTH references into the
+   conversation in this order:
 
-   ----- LITERAL-PRESERVE MODE (template stays in the output) -----
+       view_image "$ASSET_WORK/seeded-template.png"
+       view_image "$ASSET_WORK/reference-alpha.png"
 
-   The image_gen call asks the AI to PRESERVE the template's chroma
-   background AND boundary marks intact, painting ONLY the character
-   into each safe zone. Why: this makes cell positions deterministic
-   in the output (boundary lines always at the template's x-coords),
-   so the downstream pick-poses script can crop by known coordinates
-   instead of running connected-components clustering. Boundary marks
-   are stripped back to chroma in post-processing (see below) before
-   chroma-key removal.
+   The seeded template is the layout and scale authority. The alpha
+   reference is only a high-detail identity reference. If the reference
+   and seeded template disagree on size or placement, the seeded
+   template wins.
+
+   2172×724 is gpt-image-2's native 3:1 horizontal output size, so the
+   AI will produce strips at this dimension naturally and the cell
+   boundaries land at known x-coordinates without rescaling.
+
+   ----- SEEDED-PRESERVE MODE (template stays in the output) -----
+
+   The image_gen call asks the AI to preserve the seeded template's
+   WHITE frame, OUTER boxes, MIDDLE boxes, INNER boxes, boundary
+   marks, and per-cell creature footprint. The AI's job is to animate
+   the pasted creature into the requested pose inside each INNER box,
+   not to redesign the layout or invent a new character scale.
 
    The image_gen prompt MUST contain this preservation directive:
 
-       PRESERVE THE TEMPLATE EXACTLY. The first image in this
-       conversation is a 2172 × 724 layout template with a flat
-       ${CHROMA} chroma-key background, 5 thin ${BOUNDARY}-colored
-       vertical boundary lines (at x = 362, 724, 1086, 1448, 1810),
-       and 6 semi-transparent white "safe-zone" rectangles. Your
-       output must be EXACTLY 2172 × 724 pixels and must REPLICATE
-       this template pixel-for-pixel — same chroma background, same
-       boundary line positions and color, same safe-zone rectangles
-       in the same locations. The ONLY additions are the 6
-       characters, one painted into each safe zone.
+       PRESERVE THE SEEDED TEMPLATE EXACTLY. The first reference image
+       is a 2172 × 724 seeded sprite-strip template. Per cell, it has
+       (outside-in):
+         - WHITE frame on all 4 sides (top + bottom 201 px each, left
+           + right 20 px each)
+         - 6 ${OUTER}-colored OUTER squares (322 × 322 each, inset
+           20 px horiz / 201 px vert from cell edges) — the
+           "recovery zone"
+         - 6 ${MIDDLE}-colored MIDDLE squares (262 × 262 each, inset
+           30 px on every side from OUTER) — the "safezone" where
+           weapons / extras are allowed
+         - 6 ${CHROMA}-colored INNER squares (202 × 202 each, inset
+           30 px on every side from MIDDLE) — the character
+           "fit-here" square
+         - 5 thin ${BOUNDARY}-colored vertical dividers at x = 362,
+           724, 1086, 1448, 1810
+         - the SAME creature cutout pasted on top of each INNER square
+           at the correct final scale
 
-       Inside each safe zone you'll also see a stick-figure
-       silhouette in the ${BOUNDARY} color (humanoid stickman,
-       quadruped oval+4legs, heavy stickman, or winged stickman+
-       wings — depending on TYPE). This silhouette is a POSE
-       HINT, not part of the layout: paint your character ON TOP
-       of it so the character's pixels fully cover the silhouette.
-       Do not preserve it, do not redraw it elsewhere — it tells
-       you body-plan, anchor, and facing for this creature.
+       All three nested zones are SQUARES (height = width).
 
-       Use the second image (the character portrait) as the strict
-       IDENTITY reference. Every one of the 6 characters in the strip
-       MUST be the same character as the portrait — identical face,
-       hood, armor, weapon, scale, palette, lighting direction. Only
-       the body pose changes between cells.
+       Your output must be EXACTLY 2172 × 724 pixels and must replicate
+       the template layout pixel-for-pixel: same WHITE frame on all 4
+       sides of each cell, same OUTER squares at the same positions
+       and size, same MIDDLE squares, same INNER squares, same
+       boundary lines, and the seeded creature in the same position
+       and at the same scale.
 
-       Place each character ENTIRELY INSIDE its safe-zone rectangle.
-       The painted body must NOT cross any ${BOUNDARY} boundary line.
-       Feet anchor at the bottom edge of the safe-zone rectangle
-       (or, for winged creatures, centered vertically inside the
-       rectangle). Weapons / cloaks / hair MAY brush the safe-zone
-       edge but must NOT cross the ${BOUNDARY} boundary lines into
-       a neighboring cell.
+       Treat the repeated seeded creature cutouts as strict pose-start
+       mannequins. Animate them IN PLACE inside their INNER boxes. Do
+       NOT shift the character, do NOT resize it, do NOT recolor the
+       template regions, do NOT move any region, do NOT touch the
+       WHITE frame. Pose motion may bend limbs, rotate weapon angle,
+       adjust cloak flow, or tilt body posture.
+
+       Use the second image (the alpha reference) only for
+       high-detail identity: face, hood, armor, weapon design,
+       palette, material rendering, and lighting. The seeded template
+       is the authority for scale, position, and cell layout.
+
+       STRICT CONTAINMENT — APPLIES TO EVERY TYPE (humanoid,
+       quadruped, colossal). The five rules below are absolute:
+
+       (1) INNER-SQUARE-SCALE. The character fits inside the INNER
+           square (${CHROMA}-colored, 202 × 202) — NOT the MIDDLE
+           square (262 × 262) or the OUTER square (322 × 322). The
+           INNER square is the character's footprint; the MIDDLE
+           square around it is overflow space for weapons / FX only.
+           Do NOT scale the character up to fill the MIDDLE square.
+           If the seeded cutout occupies the INNER square, the
+           animated pose must also occupy the INNER square at the
+           same scale.
+
+       (2) INSIDE-MIDDLE-SQUARE-ONLY. ALL pixels of the character —
+           body, weapons, cloak, hair, breath, flame, sparks, smoke,
+           any FX or decoration — must stay ENTIRELY inside the
+           MIDDLE square (262 × 262). Weapons MAY extend from the
+           INNER square into the MIDDLE square (that's what the
+           MIDDLE square is for), but MAY NOT touch the OUTER square
+           and MAY NOT touch the WHITE frame. If the pose's natural
+           geometry would push a weapon outside the MIDDLE square,
+           ROTATE OR FOLD the weapon to fit: a raised sword should
+           point up inside the square rather than extend past it;
+           a long spear should be held vertical or angled inward.
+
+       (3) WHITE FRAME IS INVIOLABLE. The WHITE frame on all four
+           sides of every cell (top + bottom 201 px, left + right
+           20 px) must remain pure white in the output. NO character
+           pixel, NO shadow, NO bleed of any color may touch the
+           WHITE frame. Any non-white pixel in the frame is a LOUD
+           failure.
+
+       (4) STRICT NO-OVERLAP. NO pixel — character, weapon, or FX —
+           may cross any ${BOUNDARY}-colored vertical boundary line.
+           The character in cell N never reaches into cell N-1 or
+           N+1. Adjacent cells must be visually disjoint.
+
+       (5) IDENTICAL SCALE. Every character across all 6 cells of the
+           strip MUST be drawn at IDENTICAL scale. Measure the
+           character's longest body dimension in cell 0 (head-to-feet
+           height for humanoids, head-to-tail length for quadrupeds,
+           and the longest visible span — wingtip-to-wingtip, neck-to-
+           tail, or head-to-claw — for colossal). Every other character
+           in the strip must match that measurement within 5%. Do NOT
+           enlarge or shrink the character between cells. Cell-to-cell
+           variance is reserved for POSE only, never SIZE.
+
+       (6) CHROMA IS A MARKER, NOT LIGHTING. The bright ${CHROMA_NAME}
+           field behind and around each creature (the INNER box,
+           MIDDLE square, and BOUNDARY dividers) is a chroma-key
+           marker for background removal — it is NOT lighting,
+           atmosphere, magical aura, or environmental glow. Do NOT
+           paint any ${CHROMA_NAME} glow, flame, halo, rune-light,
+           particle, spark, breath, smoke, eye-light, weapon-edge
+           emission, or aura onto the character. Do NOT tint the
+           character's existing colors toward ${CHROMA_NAME}. The
+           subject's magical signature (if any) uses ONLY the colors
+           named in the subject block's palette — the chroma color is
+           explicitly forbidden in every pixel of the character,
+           weapons, FX, and effects.
+
+       Feet anchor at the bottom edge of the INNER square (or, for
+       colossal creatures, centered vertically inside the INNER
+       square).
 
    ----- PROMPT FOR STRIP A (idle + locomotion, cells 0-5) -----
 
        {full subject block from $ASSET_WORK/prompt.txt — describing the character}
 
-       {The literal-preserve directive above already established
+       {The seeded-preserve directive above already established
        dimensions, template-replication rules, identity reference,
-       per-cell safe-zone placement, and boundary-line containment.
+       per-cell INNER box placement, and boundary-line containment.
        This prompt only specifies the per-cell POSE directives.}
 
-       SIX POSES IN STRIP A (left to right, painted into safe zones in cells 0-5):
-         CELL 0 (safe zone at x≈[0, 362)):     {ai_pose_directive for cell 0 — idle A}
-         CELL 1 (safe zone at x≈[362, 724)):   {ai_pose_directive for cell 1 — idle B}
-         CELL 2 (safe zone at x≈[724, 1086)):  {ai_pose_directive for cell 2 — stride A}
-         CELL 3 (safe zone at x≈[1086, 1448)): {ai_pose_directive for cell 3 — stride B}
-         CELL 4 (safe zone at x≈[1448, 1810)): {ai_pose_directive for cell 4 — passing pose}
-         CELL 5 (safe zone at x≈[1810, 2172]): {ai_pose_directive for cell 5 — contact pose}
+       SIX POSES IN STRIP A (left to right, painted into the INNER
+       boxes of cells 0-5):
+         CELL 0 (x ∈ [0, 362)):     {ai_pose_directive for cell 0 — idle A}
+         CELL 1 (x ∈ [362, 724)):   {ai_pose_directive for cell 1 — idle B}
+         CELL 2 (x ∈ [724, 1086)):  {ai_pose_directive for cell 2 — stride A}
+         CELL 3 (x ∈ [1086, 1448)): {ai_pose_directive for cell 3 — stride B}
+         CELL 4 (x ∈ [1448, 1810)): {ai_pose_directive for cell 4 — passing pose}
+         CELL 5 (x ∈ [1810, 2172]): {ai_pose_directive for cell 5 — contact pose}
 
-       NO numbers, NO labels, NO text. The template's existing boundary
-       lines and safe-zone rectangles MUST remain in their original
-       positions — do not redraw them, do not omit them, do not move
-       them. Only add the characters into the safe zones.
+       NO numbers, NO labels, NO text. The seeded template's existing
+       layout — WHITE frame, OUTER boxes, MIDDLE boxes, INNER boxes,
+       and BOUNDARY dividers — MUST remain in their original
+       positions, colors, and sizes. Animate the seeded creature
+       inside its INNER box; keep its scale, center, and footprint
+       locked.
 
    ----- AFTER EACH STRIP A ATTEMPT IS GENERATED -----
 
@@ -448,48 +684,109 @@ For each asset:
    Run TWO image_gen calls with the strip-A prompt above. Save each as
    strip-A-raw-1.png and strip-A-raw-2.png.
 
-   Then run the TWO-STAGE post-process per attempt: (1) flatten BOTH
-   the boundary marks AND the safe-zone lighter shade back to chroma
-   using color-specific `-opaque` (which is bounded around target
-   colors, unlike global threshold), (2) chroma-key removal at
-   normal tolerance on the now-uniform chroma background.
+   Then run the TWO-STAGE post-process per attempt: (1) flatten the
+   BOUNDARY marks, the MIDDLE box (lighter chroma), the per-profile
+   OUTER box, AND the WHITE frame back to chroma using four
+   color-specific `-opaque` passes (bounded around target colors,
+   unlike a global threshold); (2) chroma-key removal with EXPLICIT
+   `--key-color "$CHROMA"` on the now-uniform-chroma + character
+   image. The INNER box is ALREADY chroma so no inner flatten pass
+   is needed.
 
-   Why two `-opaque` passes instead of one wide chroma-key threshold:
-   the safe-zone lighter shade is ~109 units away from pure chroma in
-   color space — too far to be caught by any chroma-key threshold
-   that's safe for the character (would chew metallic highlights).
-   `-fuzz 30% -opaque "$SAFEZONE"` is color-specific: it only flattens
-   pixels NEAR the safe-zone color, leaving distant character pixels
-   untouched. This also normalizes the per-attempt safe-zone SIZE
-   drift — both attempts land at uniform chroma.
+   The WHITE flatten is the LAST pass and uses a tight 15 % fuzz —
+   narrow enough that it catches the WHITE frame + its anti-aliased
+   feather but NOT character highlights or ash-white palette colors
+   (e.g. Emberwild's ash-white #E8E0D5 is ~57 RGB units from pure
+   white, outside the 15 % fuzz radius of ~38). Without this pass,
+   the WHITE frame would remain opaque after chroma-key removal and
+   pick-poses would treat those pixels as character. Phase-2 violation
+   detection (does the agent paint into the WHITE frame?) must
+   inspect the RAW pre-flatten strip — that's why the doc above tells
+   you to snapshot before the flatten passes destroy the frame.
 
-   Why fuzz 50% on BOUNDARY (not 15%): gpt-image-2 renders the
-   boundary lines with heavy anti-aliasing — the core line is near
-   pure magenta but the 2-3 pixels of feather around it are dark
-   purple (e.g. `#A47291`, ~180 color units from `#ff00ff`). Fuzz
-   15% catches only the core and leaves a 1-2px purple stripe in
-   the cleaned strip, which becomes an opaque artifact after
-   chroma-key removal. Fuzz 50% catches both core and anti-aliased
-   feather. Risk: chars with saturated red (≥255 units from magenta)
-   are safe; pure red (#FF0000 = 255 units) is right at the edge —
-   if the creature has bright pure red, switch to CHROMA=blue or
-   CHROMA=magenta so the BOUNDARY isn't magenta.
+   Why four `-opaque` passes instead of one wide chroma-key threshold:
+   MIDDLE is ~109 units away from pure chroma in color space, the
+   per-profile OUTER is even further (~250+ units), and WHITE is
+   ~441 units away — too far to be caught by any chroma-key
+   threshold that's safe for the character. The color-specific
+   `-opaque` passes only flatten pixels NEAR each target color,
+   leaving distant character pixels untouched. This also normalizes
+   the per-attempt middle-box, outer-box, and WHITE-frame SIZE drift
+   — all attempts land at uniform chroma.
+
+   Why explicit `--key-color "$CHROMA"` instead of `--auto-key border`:
+   the strip's border is now WHITE (the hard-boundary frame), not
+   chroma. `--auto-key border` would sample white and key out white
+   pixels — chewing any white highlights in the character. The
+   explicit key-color targets only the now-uniform chroma area.
+
+   Why surgical region paint on BOUNDARY (not `-fuzz % -opaque`):
+   the fuzz-based approach has a hard structural conflict — the
+   boundary color (magenta for green chroma; yellow for blue and
+   magenta chromas) shares enough color space with one creature
+   palette or another that the 50% fuzz needed to catch
+   anti-aliased feather around the line ALSO catches legitimate
+   character pixels. Two confirmed disasters:
+     - blue profile + warm Emberwild palette: yellow boundary at
+       50% fuzz chews gold trim (`#D9A441`, 118 units from yellow)
+       and ember-orange (`#F25C29`, 169 units from yellow); the
+       character interior gets painted chroma and stripped by
+       chroma-key (emberbinder run, 2026-05-19).
+     - green profile + pure-red creature (hypothetical but flagged
+       in the original comment): magenta boundary at 50% fuzz
+       chews bright red.
+   Because boundaries are at FIXED, KNOWN x-coordinates (drawn by
+   `seed-sprite-template.mjs` at x = 362, 724, 1086, 1448, 1810
+   with a 3px stroke), the cleanest fix is to paint over those
+   coordinate bands directly instead of color-matching. A 15px-wide
+   band centered on each boundary (x ∈ [boundary-7, boundary+7])
+   covers the 3px line + AA feather while staying ≥40px away from
+   the MIDDLE square's character zone — so the paint cannot touch
+   any character pixel regardless of palette.
 
        # For each attempt $I in 1, 2:
        cp "$GEN_A_$I" "$ASSET_WORK/strip-A-raw-$I.png"
 
-       # Stage 1: flatten BOUNDARY lines AND SAFEZONE shade to chroma
+       # Stage 1: flatten BOUNDARY (surgical) + MIDDLE + OUTER + WHITE to chroma.
+       # The BOUNDARY pass paints over the 5 known boundary x-coords
+       # directly — no color matching, so no palette conflicts. The
+       # MIDDLE / OUTER / WHITE passes stay fuzz-based because those
+       # zones cover wide areas and the per-profile colors are chosen
+       # not to overlap the corresponding subject palettes.
+       # OPTIONAL Phase-2 hook: before the flatten passes destroy the
+       # WHITE frame, snapshot the raw strip and inspect pixels in the
+       # WHITE-frame coordinates to detect bleed violations. Today
+       # this is an eyeball check; pick-poses will automate it later.
        magick "$ASSET_WORK/strip-A-raw-$I.png" \
-         -fuzz 50% -fill "$CHROMA" -opaque "$BOUNDARY" \
-         -fuzz 30% -fill "$CHROMA" -opaque "$SAFEZONE" \
+         -fill "$CHROMA" \
+         -draw "rectangle 355,0 369,723" \
+         -draw "rectangle 717,0 731,723" \
+         -draw "rectangle 1079,0 1093,723" \
+         -draw "rectangle 1441,0 1455,723" \
+         -draw "rectangle 1803,0 1817,723" \
+         -fuzz 30% -fill "$CHROMA" -opaque "$MIDDLE" \
+         -fuzz 30% -fill "$CHROMA" -opaque "$OUTER" \
+         -fuzz 15% -fill "$CHROMA" -opaque "$WHITE" \
          "$ASSET_WORK/strip-A-flat-$I.png"
 
-       # Stage 2: chroma-key removal at normal tolerance — the strip
-       # is now uniform chroma + character, no special handling needed
+       # Stage 2: chroma-key removal with EXPLICIT --key-color (the
+       # border of the flattened strip is WHITE now, not chroma — so
+       # --auto-key border would sample white and chew character
+       # highlights). After the flatten passes the inner area is
+       # uniform chroma + character; passing $CHROMA targets only that.
+       #
+       # Do NOT add `--edge-contract 1` here as a first-pass default,
+       # even for glow-emitting blue-chroma units. It compounds with
+       # `--despill` and over-eats character pixels that carry subtle
+       # blue undertones the AI bleeds in from the seeded background.
+       # The historical "warm-glow orbs need edge-contract" intuition
+       # was wrong — verified by re-running emberbinder on blue chroma
+       # with edge-contract and getting a gutted character. Reserve
+       # `--edge-contract 1` for the chroma-fringe retry path only.
        python "$HOME/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py" \
          --input "$ASSET_WORK/strip-A-flat-$I.png" \
          --out "$ASSET_WORK/strip-A-$I.png" \
-         --auto-key border --soft-matte --transparent-threshold 12 \
+         --key-color "$CHROMA" --soft-matte --transparent-threshold 12 \
          --opaque-threshold 220 --despill
 
    ----- VERIFY TEMPLATE STRUCTURE PRESERVED (per attempt, after post-process) -----
@@ -509,6 +806,18 @@ For each asset:
         1086, 1448, 1810. Tolerate ±15 px drift per line.
      3. All 6 cells contain a character (no empty cells, no merged
         pairs spanning a boundary).
+     4. The WHITE frame around every cell — top + bottom 201 px
+        each, left + right 20 px each — is still pure white in the
+        RAW strip (`strip-X-raw-$I.png`, BEFORE post-process). Any
+        character pixel, shadow, or color bleed in the frame is a
+        hard violation — discard the attempt and rely on the other
+        K=2 candidate. NOTE: the post-process pipeline flattens
+        WHITE → chroma so pick-poses sees clean alpha. If you want
+        to do this check programmatically, run it on the raw strip
+        BEFORE the flatten passes. (Phase 2: pick-poses will
+        snapshot the raw strip, compute this + `bleed_px` per cell,
+        and write them to `pick-report.json`; today it's an eyeball
+        check on the raw strip.)
 
    If any check fails, the attempt is salvageable IF the other
    attempt passed — pick-poses will pick the good one per cell. If
@@ -518,38 +827,128 @@ For each asset:
 
    The cleaned strip-A-${I}.png files are what pick-poses will read.
 
-   IMPORTANT — between strip A and strip B, keep the IDENTITY
-   PORTRAIT and TEMPLATE as the most recent context images, NOT
-   strip A. Each strip-B attempt gets its own fresh references to
-   anchor identity. Either rely on the most-recent generated_images
-   sequence OR explicitly:
+   IMPORTANT — between strip A and strip B, keep the SEEDED TEMPLATE
+   and IDENTITY PORTRAIT as the most recent context images, NOT strip
+   A. Each strip-B attempt gets its own fresh references to anchor
+   identity, scale, and INNER box placement. Either rely on the
+   most-recent generated_images sequence OR explicitly:
 
-       view_image docs/planning/asset-generation-templates/creature-strip-template-${TYPE}-${CHROMA_NAME}.png
-       view_image "$ASSET_WORK/identity-portrait.png"
+       view_image "$ASSET_WORK/seeded-template.png"
+       view_image "$ASSET_WORK/reference-alpha.png"
 
    ----- PROMPT FOR STRIP B (combat + death, cells 6-11) -----
 
        {full subject block from $ASSET_WORK/prompt.txt}
 
-       {Re-state the literal-preserve directive verbatim: 2172×724,
-       same template-replication rules, character must match the
-       identity portrait, painted body inside safe zones, no crossing
-       boundary lines. The character must look IDENTICAL to the
-       character in the identity portrait — same face, hood/armor,
-       weapon, palette, scale, lighting direction, even though the
-       body states (windup, hit, death) differ.}
+       PRESERVE THE SEEDED TEMPLATE EXACTLY. The first reference image
+       is a 2172 × 724 seeded sprite-strip template. Per cell, it has
+       (outside-in):
+         - WHITE frame on all 4 sides (top + bottom 201 px each, left
+           + right 20 px each)
+         - 6 ${OUTER}-colored OUTER squares (322 × 322 each, inset
+           20 px horiz / 201 px vert from cell edges) — the
+           "recovery zone"
+         - 6 ${MIDDLE}-colored MIDDLE squares (262 × 262 each, inset
+           30 px on every side from OUTER) — the "safezone" where
+           weapons / extras are allowed
+         - 6 ${CHROMA}-colored INNER squares (202 × 202 each, inset
+           30 px on every side from MIDDLE) — the character
+           "fit-here" square
+         - 5 thin ${BOUNDARY}-colored vertical dividers at x = 362,
+           724, 1086, 1448, 1810
+         - the SAME creature cutout pasted on top of each INNER square
+           at the correct final scale
 
-       SIX POSES IN STRIP B (left to right, painted into safe zones in cells 6-11):
-         CELL 6  (safe zone at x≈[0, 362)):     {ai_pose_directive for cell 6  — attack windup}
-         CELL 7  (safe zone at x≈[362, 724)):   {ai_pose_directive for cell 7  — attack contact}
-         CELL 8  (safe zone at x≈[724, 1086)):  {ai_pose_directive for cell 8  — attack recover}
-         CELL 9  (safe zone at x≈[1086, 1448)): {ai_pose_directive for cell 9  — hit recoil}
-         CELL 10 (safe zone at x≈[1448, 1810)): {ai_pose_directive for cell 10 — death falling}
-         CELL 11 (safe zone at x≈[1810, 2172]): {ai_pose_directive for cell 11 — death lying}
+       All three nested zones are SQUARES (height = width).
 
-       NO numbers, NO labels, NO text. The template's existing boundary
-       lines and safe-zone rectangles MUST remain in their original
-       positions.
+       Your output must be EXACTLY 2172 × 724 pixels and must replicate
+       the template layout pixel-for-pixel: same WHITE frame on all 4
+       sides of each cell, same OUTER squares at the same positions
+       and size, same MIDDLE squares, same INNER squares, same
+       boundary lines, and the seeded creature in the same position
+       and at the same scale.
+
+       Treat the repeated seeded creature cutouts as strict pose-start
+       mannequins. Animate them IN PLACE inside their INNER boxes. Do
+       NOT shift the character, do NOT resize it, do NOT recolor the
+       template regions, do NOT move any region, do NOT touch the
+       WHITE frame. Pose motion may bend limbs, rotate weapon angle,
+       adjust cloak flow, or tilt body posture.
+
+       Use the second image (the alpha reference) only for
+       high-detail identity: face, hood, armor, weapon design, palette,
+       material rendering, and lighting. The seeded template is the
+       authority for scale, position, and cell layout. The character
+       must look IDENTICAL to the alpha reference — same face,
+       hood/armor, weapon, palette, scale, lighting direction — even
+       though the body states (windup, hit, death) differ from strip
+       A's idle / locomotion poses.
+
+       STRICT CONTAINMENT — APPLIES TO EVERY TYPE (humanoid,
+       quadruped, colossal). The five rules below are absolute:
+
+       (1) INNER-SQUARE-SCALE. The character fits inside the INNER
+           square (${CHROMA}-colored, 202 × 202) — NOT the MIDDLE
+           square (262 × 262) or the OUTER square (322 × 322). The
+           INNER square is the character's footprint; the MIDDLE
+           square around it is overflow space for weapons / FX only.
+           Do NOT scale the character up to fill the MIDDLE square.
+           If the seeded cutout occupies the INNER square, the
+           animated pose must also occupy the INNER square at the
+           same scale.
+
+       (2) INSIDE-MIDDLE-SQUARE-ONLY. ALL pixels of the character —
+           body, weapons, cloak, hair, breath, flame, sparks, smoke,
+           any FX or decoration — must stay ENTIRELY inside the
+           MIDDLE square (262 × 262). Weapons MAY extend from the
+           INNER square into the MIDDLE square (that's what the
+           MIDDLE square is for), but MAY NOT touch the OUTER square
+           and MAY NOT touch the WHITE frame. If the pose's natural
+           geometry would push a weapon outside the MIDDLE square,
+           ROTATE OR FOLD the weapon to fit: a raised sword should
+           point up inside the square rather than extend past it;
+           a long spear should be held vertical or angled inward.
+
+       (3) WHITE FRAME IS INVIOLABLE. The WHITE frame on all four
+           sides of every cell (top + bottom 201 px, left + right
+           20 px) must remain pure white in the output. NO character
+           pixel, NO shadow, NO bleed of any color may touch the
+           WHITE frame. Any non-white pixel in the frame is a LOUD
+           failure.
+
+       (4) STRICT NO-OVERLAP. NO pixel — character, weapon, or FX —
+           may cross any ${BOUNDARY}-colored vertical boundary line.
+           The character in cell N never reaches into cell N-1 or
+           N+1. Adjacent cells must be visually disjoint.
+
+       (5) IDENTICAL SCALE. Every character across all 6 cells of the
+           strip MUST be drawn at IDENTICAL scale. Measure the
+           character's longest body dimension in cell 6 (head-to-feet
+           height for humanoids, head-to-tail length for quadrupeds,
+           and the longest visible span — wingtip-to-wingtip, neck-to-
+           tail, or head-to-claw — for colossal). Every other character
+           in the strip must match that measurement within 5%. Do NOT
+           enlarge or shrink the character between cells. Cell-to-cell
+           variance is reserved for POSE only, never SIZE.
+
+       Feet anchor at the bottom edge of the INNER square (or, for
+       colossal creatures, centered vertically inside the INNER
+       square).
+
+       SIX POSES IN STRIP B (left to right, painted into the INNER
+       boxes of cells 6-11):
+         CELL 6  (x ∈ [0, 362)):     {ai_pose_directive for cell 6  — attack windup}
+         CELL 7  (x ∈ [362, 724)):   {ai_pose_directive for cell 7  — attack contact}
+         CELL 8  (x ∈ [724, 1086)):  {ai_pose_directive for cell 8  — attack recover}
+         CELL 9  (x ∈ [1086, 1448)): {ai_pose_directive for cell 9  — hit recoil}
+         CELL 10 (x ∈ [1448, 1810)): {ai_pose_directive for cell 10 — death falling}
+         CELL 11 (x ∈ [1810, 2172]): {ai_pose_directive for cell 11 — death lying}
+
+       NO numbers, NO labels, NO text. The seeded template's existing
+       layout — WHITE frame, OUTER boxes, MIDDLE boxes, INNER boxes,
+       and BOUNDARY dividers — MUST remain in their original
+       positions, colors, and sizes. Keep the seeded creature scale
+       and footprint locked while changing only the pose.
 
    Call the built-in image_gen tool TWICE with this strip-B prompt.
    NEVER use the CLI fallback. Save attempts as strip-B-raw-1.png and
@@ -559,15 +958,23 @@ For each asset:
        # For each attempt $I in 1, 2:
        cp "$GEN_B_$I" "$ASSET_WORK/strip-B-raw-$I.png"
 
+       # Same surgical BOUNDARY pass + fuzz MIDDLE/OUTER/WHITE as strip A.
        magick "$ASSET_WORK/strip-B-raw-$I.png" \
-         -fuzz 50% -fill "$CHROMA" -opaque "$BOUNDARY" \
-         -fuzz 30% -fill "$CHROMA" -opaque "$SAFEZONE" \
+         -fill "$CHROMA" \
+         -draw "rectangle 355,0 369,723" \
+         -draw "rectangle 717,0 731,723" \
+         -draw "rectangle 1079,0 1093,723" \
+         -draw "rectangle 1441,0 1455,723" \
+         -draw "rectangle 1803,0 1817,723" \
+         -fuzz 30% -fill "$CHROMA" -opaque "$MIDDLE" \
+         -fuzz 30% -fill "$CHROMA" -opaque "$OUTER" \
+         -fuzz 15% -fill "$CHROMA" -opaque "$WHITE" \
          "$ASSET_WORK/strip-B-flat-$I.png"
 
        python "$HOME/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py" \
          --input "$ASSET_WORK/strip-B-flat-$I.png" \
          --out "$ASSET_WORK/strip-B-$I.png" \
-         --auto-key border --soft-matte --transparent-threshold 12 \
+         --key-color "$CHROMA" --soft-matte --transparent-threshold 12 \
          --opaque-threshold 220 --despill
 
        view_image "$ASSET_WORK/strip-B-raw-$I.png"  # verify dims, boundaries, 6 characters
@@ -579,7 +986,7 @@ For each asset:
    ----- PICK + ASSEMBLE -----
 
    Hand the K candidates to assets:assemble with --candidates-a/--candidates-b.
-   Because the literal-preserve workflow keeps each strip's 6 cells at
+   Because the seeded-preserve workflow keeps each strip's 6 cells at
    FIXED x-coordinates (362 px wide cells, boundary lines at 362, 724,
    1086, 1448, 1810), pass --cell-mode=deterministic so pick-poses
    crops by known coordinates instead of running connected-components
@@ -705,6 +1112,7 @@ For each asset:
        npm run --silent assets:assemble -- "$ID" \
          --candidates-a="$ASSET_WORK/strip-A-1.png,$ASSET_WORK/strip-A-2.png" \
          --candidates-b="$ASSET_WORK/strip-B-1.png,$ASSET_WORK/strip-B-2.png" \
+         --cell-mode=deterministic \
          --cell-size="$CELL_SIZE" \
          --contact-sheet="$ASSET_WORK/contact.png" \
          --pick-report="$ASSET_WORK/pick-report.json" \
@@ -736,19 +1144,20 @@ For each asset:
        gap between them.
 
        This time:
-       - REGENERATE AT EXACTLY 3072 × 1024 pixels (3:1 horizontal). State
+       - REGENERATE AT EXACTLY 2172 × 724 pixels (3:1 horizontal). State
          this dimension explicitly to the model.
-       - Make EVERY character occupy only the CENTER 60% of its cell
-         (was 70% — be more conservative).
+       - Reload "$ASSET_WORK/seeded-template.png" and
+         "$ASSET_WORK/reference-alpha.png" before the retry.
+       - Keep EVERY character inside the same seeded INNER box;
+         do not resize, recenter, or widen the pasted character.
        - For the missing cells specifically, pull the body in: shorten
          the lunge, fold the wing tighter, tuck the cape closer, pull
          the dropped weapon to the body. Same intent, tighter footprint.
-       - Leave at least 20% transparent / chroma-key padding on the LEFT
-         and 20% on the RIGHT of every character (was 15%).
-       - Bottom-half square placement still applies: top 512 px of every
-         cell stays fully empty chroma-key.
+       - Leave the OUTER box and WHITE frame untouched;
+         no weapon, cloak, wing, tail, spark, shadow, or smear may
+         enter them.
 
-       {then repeat the original LAYOUT CONTRACT and SIX POSES blocks for
+       {then repeat the seeded-preserve directive and SIX POSES blocks for
         the failing strip ONLY; the other strip stays as-is.}
 
    After 3 strict-mode failures on the same unit, stop retrying and log:

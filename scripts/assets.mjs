@@ -840,26 +840,41 @@ function isDirectRun() {
 }
 
 async function loadManifest() {
-  const manifestPath = path.join(repoRoot, MANIFEST_REL);
-  if (!(await pathExists(manifestPath))) {
-    throw new Error(`Manifest not found at ${MANIFEST_REL}. Generate it first.`);
+  const p = manifestPath();
+  if (!(await pathExists(p))) {
+    throw new Error(`Manifest not found at ${path.relative(repoRoot, p) || p}. Generate it first.`);
   }
-  return JSON.parse(await readUtf8(manifestPath));
+  return JSON.parse(await readUtf8(p));
+}
+
+// Resolve the manifest path. Honors `ASSETS_MANIFEST_PATH` for test
+// isolation; otherwise reads the canonical repo manifest.
+function manifestPath() {
+  const override = process.env.ASSETS_MANIFEST_PATH;
+  if (override) return path.isAbsolute(override) ? override : path.join(repoRoot, override);
+  return path.join(repoRoot, MANIFEST_REL);
+}
+
+// Resolve the ledger path. Honors `ASSETS_PROGRESS_PATH` for test
+// isolation; otherwise reads/writes the canonical repo ledger.
+function ledgerPath() {
+  const override = process.env.ASSETS_PROGRESS_PATH;
+  if (override) return path.isAbsolute(override) ? override : path.join(repoRoot, override);
+  return path.join(repoRoot, LEDGER_REL);
 }
 
 async function loadLedger() {
-  const ledgerPath = path.join(repoRoot, LEDGER_REL);
-  if (!(await pathExists(ledgerPath))) {
+  const p = ledgerPath();
+  if (!(await pathExists(p))) {
     return { schemaVersion: 1, done: {} };
   }
-  const raw = JSON.parse(await readUtf8(ledgerPath));
+  const raw = JSON.parse(await readUtf8(p));
   if (!raw.done || typeof raw.done !== "object") raw.done = {};
   return raw;
 }
 
 async function saveLedger(ledger) {
-  const ledgerPath = path.join(repoRoot, LEDGER_REL);
-  await fs.writeFile(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
+  await fs.writeFile(ledgerPath(), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
 }
 
 function flattenAssets(manifest) {
