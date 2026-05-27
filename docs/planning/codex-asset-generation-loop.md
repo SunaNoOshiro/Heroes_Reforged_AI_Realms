@@ -10,6 +10,173 @@ mark done, loop. Audio and JSON entries are skipped.
 
 ---
 
+## v2 — 4-group / 3-poses-per-call flow (CURRENT, 2026-05-20)
+
+The big prompt block below is **legacy** (v1 K=2-two-strip flow). The
+current creature-sprite pipeline supersedes it. For sprites only, use
+the v2 sequence summarized here; everything else in the v1 block (per-
+run setup, role-table lookup, chroma-profile selection, image_gen
+rules, identity reference, validation, ledger semantics) still applies
+verbatim.
+
+**v1 → v2 mapping:**
+
+| v1 (legacy) | v2 (current) |
+|---|---|
+| 2 strips × K=2 attempts = 4 `image_gen` calls | 4 single-shot calls, 1 per animation phase |
+| Each call paints 6 poses | Each call paints 3 poses (~2× pixel budget per pose) |
+| `--candidates-a / --candidates-b` + pick-poses | `--groups=1=p,2=p,3=p,4=p`, no picker |
+| 2172×724 seeded template (`--cells=6`, nested-zones layout) | 1086×362 seeded template (`--cells=3`, solid chroma strip + chroma-tinted frame around each 272×272 cell safe zone; 2026-05-23 v4) |
+| Output: 1 sprite (runtime size) | Output: 2 sprites — hi-Q master (`<slug>-hiq.png`, 2× cells) + runtime downscale |
+| 2 sequential `assets:done` (sprite + animset) | 3 sequential `assets:done` (sprite, sprite:hiq, animset) |
+| Reference is an ephemeral `$WORK/unit-references/<slug>/reference-alpha.png` | Reference is a manifest asset (`unit:<slug>:reference` → `assets/references/<slug>.png`), generated FIRST per unit and `assets:done`-marked before any sprite/portrait/icon |
+| Workspace: `.tmp/<YYYYMMDD-HHMMSS>/<id-safe>/` (one folder per asset) | Workspace: `.tmp/<YYYYMMDD>/<unit_slug>/<asset-kind>/` (one folder per unit, per-asset subfolders) |
+
+**v2 per-sprite sequence (4 image_gen calls total):**
+
+1. **Setup** — same as v1 §"Per-run setup" + §"Per-asset loop" steps 1–4
+   (manifest lookup, `$UNIT_REFERENCE`, chroma-profile selection).
+2. **Seeded template** — `npm run --silent assets:seed-template --
+   --reference=$UNIT_REFERENCE --type=<...> --chroma=<color>
+   --cells=3 --out-dir=$ASSET_WORK`. **Chroma-tinted frame layout**
+   (2026-05-23 v4): solid 1086×362 chroma rectangle with a thin
+   (4-px) chroma-tinted rectangle outline drawn around each cell's
+   272×272 safe zone, and the reference creature composited centered
+   inside each framed safe zone. The frame color sits inside the
+   chroma-key kill zone so it removes cleanly along with the chroma
+   background. Visible safe-zone boxes give the AI an explicit "stay
+   inside this box" cue; the 45-px chroma margin between the frame
+   and the slice line at x=362/x=724 leaves headroom for action
+   poses (mid-leap combat, full stride). No flatten step in post-
+   process — chroma-key removes both chroma and frame in one pass.
+   See the v1 block below for the historical 4-zone nested layout
+   and v3 for the no-divider intermediate that v4 replaced.
+3. **Generate group 1 (idle, cells 0–2)** — load `seeded-template.png`
+   + `reference-alpha.png` into the conversation, call `image_gen`
+   with the seeded-preserve directive + the three idle `ai_pose_directive`
+   strings from `prompt.txt`. Save the result as
+   `$ASSET_WORK/group-1-idle-raw.png`.
+4. **Post-process group 1** — single chroma-key step (chroma-tinted
+   frame layout, 2026-05-23 v4):
+   - `remove_chroma_key.py --input group-1-idle-raw.png --key-color
+     $CHROMA --out group-1-idle.png --soft-matte
+     --transparent-threshold 12 --opaque-threshold 220 --despill`.
+   No flatten step. Both the chroma fill and the chroma-tinted
+   frame outline share one chroma-key kill zone (frame delta is
+   ~26 from chroma; verified to key out cleanly with --despill).
+   Pipeline is identical to the reference-image pipeline (step 2).
+   Character keeps every painted pixel except the actual chroma
+   background and the frame outline.
+5. **Verify group 1** — `view_image group-1-idle-raw.png`. Confirm
+   dims 1086×362 (±20), 3 distinct characters centered roughly at
+   x = 181 / 543 / 905, none crossing x = 362 or x = 724. If bad:
+   regen this group only, max 3 retries, then `STUCK: <id> — group 1
+   stuck`.
+6. **Repeat for groups 2 (locomotion, cells 3–5), 3 (combat, cells
+   6–8), 4 (death, cells 9–11).** Reload the SAME seeded-template +
+   reference-alpha before each call — never use a prior group's
+   output as identity reference. Each group has its own per-cell
+   `ai_pose_directive` block in `prompt.txt`.
+6.5. **Group-bbox validation — FATAL-only mode** (gate before assemble
+   — split into fatal/advisory 2026-05-25). After all 4 chroma-keyed
+   groups exist, run:
+
+       npm run --silent assets:validate-group-bbox -- \
+         --groups=1=$ASSET_WORK/group-1-idle.png,2=$ASSET_WORK/group-2-locomotion.png,3=$ASSET_WORK/group-3-combat.png,4=$ASSET_WORK/group-4-death.png \
+         --fatal-only
+
+   With `--fatal-only`, the validator exits 1 ONLY for:
+   - **EMPTY cells** (AI rendered nothing in that cell) — must regen,
+     the assembler has nothing to slice.
+   - **BOUNDARY-touched cells** (character clipped to the cell edge) —
+     must regen, the assembler's slice will cut the character.
+
+   Intra-group size variance and cross-group spread emit `[ADVISORY]`
+   lines but exit 0. Those are resolved post-assembly by the sheet-QC
+   pass: vision-LLM evaluates the assembled sprite → emits `rescale`
+   actions → driver calls `assets:override-cell --multiply-target-fill`
+   → re-assembles with `--responsive-cell` (cell + sheet dim grow if
+   needed). **The codex session must NOT regen on advisory lines** —
+   that path burned 40 minutes of session time in the pre-2026-05-25
+   prompt before the timeout killed the run.
+
+   Loop: regen FATAL groups (max 2 attempts per group), proceed to
+   assemble once the validator exits 0 (or after the regen cap is
+   hit; the operator inspects failures manually).
+
+7. **Assemble** — single `assets:assemble` call wires up all 4 groups
+   and emits both the hi-Q master AND the runtime sprite + animset:
+
+       npm run --silent assets:assemble -- "$ID" \
+         --groups=1=$ASSET_WORK/group-1-idle.png,2=$ASSET_WORK/group-2-locomotion.png,3=$ASSET_WORK/group-3-combat.png,4=$ASSET_WORK/group-4-death.png \
+         --cell-size=<runtime WxH from manifest> \
+         --no-validate
+
+   The assembler reads `${ID}:hiq` from the manifest to determine the
+   hi-Q cell size (default 2× runtime), slices each group into N
+   cells, and **per-cell normalizes** each cell's bbox height to
+   `DEFAULT_CELL_FILL × hi-Q cell height` (default 0.92, per-pose
+   `target_fill` overrides honored from `painted_cells`). This
+   replaces the prior MAX-anchor shared-scale step: each cell is
+   independent, so cross-group height parity is automatic. Composites
+   the hi-Q sheet, then magick-downscales to the runtime sheet — the
+   downscale ratio MUST be a uniform integer factor (e.g. ×2), and
+   `validateAsset` rejects mismatched hi-Q ↔ runtime `_cell_dim`
+   pairs (catches the historical 192×192 hi-Q ↔ 128×96 runtime
+   non-uniform-squash bug).
+
+8. **Visual review** — `view_image` the hi-Q sheet at the manifest's
+   hi-Q path (`<slug>-hiq.png`). One bad group = regen ONLY that
+   group (one image_gen call), re-run group-bbox validation, then
+   re-run `assets:assemble`. No contact-sheet rejection mechanism in
+   v2; there are no K=2 alternates to swap to.
+
+9. **Mark done** — sequential `assets:done` calls (never parallel,
+   ledger races). The reference (if just generated this loop) was
+   marked done in step 0; here we close out the sprite chain:
+
+       npm run --silent assets:done -- "$ID"           # runtime sprite
+       npm run --silent assets:done -- "${ID}:hiq"     # hi-Q master
+       ANIMSET_ID="${ID%:sprite}:animset"
+       npm run --silent assets:done -- "$ANIMSET_ID"
+
+   **Step 0 (per unit, runs once before the sprite chain):**
+
+       REF_ID="${ID%:sprite}:reference"
+       if [[ $(npm run --silent assets:show -- "$REF_ID" | grep -c '"_status": "pending"') -eq 1 ]]; then
+         # image_gen → $UNIT_WORK/reference-raw.png
+         # remove_chroma_key.py → $UNIT_WORK/reference-alpha.png
+         cp "$UNIT_WORK/reference-alpha.png" \
+           "resources/packs/$PACK/assets/references/${UNIT_SLUG//_/-}.png"
+         npm run --silent assets:done -- "$REF_ID"
+       else
+         # Reference already in pack — copy to workspace for local reads.
+         cp "resources/packs/$PACK/assets/references/${UNIT_SLUG//_/-}.png" \
+           "$UNIT_WORK/reference-alpha.png"
+       fi
+
+**v2 prohibitions:**
+
+- Do NOT short-circuit to 3 groups (skip a phase). The animset
+  references every cell; a missing group leaves transparent gaps.
+- Do NOT merge two phases into one image_gen call. The pixel budget /
+  identity-hold gain only materializes at 3 poses per call.
+- Do NOT swap to `--candidates-a / --candidates-b` mid-loop. The
+  legacy K=2 path bypasses the hi-Q output and produces a single
+  runtime sheet — incompatible with the v2 manifest's `:hiq` entry.
+
+---
+
+> **⚠ LEGACY HISTORICAL DOC BELOW.** The prompt block that follows
+> describes the **v1 K=2-two-strip flow** with the pre-2026-05-22
+> nested-zones template (WHITE frame + OUTER + MIDDLE + INNER chroma
+> per cell, 2172×724 or 1086×724 strips, 4 flatten passes in post-
+> process). The seeder no longer produces that layout — it now emits
+> the simple chroma + magenta-divider layout described in the v2
+> section above. Keep this block for setup / chroma-key / identity-
+> reference / ledger rules (those still apply verbatim), but ignore
+> the template-anatomy and 4-flatten-pass details.
+
 ## Copy this prompt into Codex
 
 ````text
@@ -123,9 +290,10 @@ For each asset:
 
     If this is a `creature-sprite`, `unit-portrait`, or `unit-icon`
     asset and `$UNIT_REFERENCE` does not exist yet, generate it FIRST
-    with the built-in image_gen tool. Choose `CHROMA` / `CHROMA_NAME`
-    with the same rule used later in step 4 (default green, magenta for
-    green-heavy subjects, blue for magenta-heavy subjects). Use the
+    with the built-in image_gen tool. Read `CHROMA_NAME` / `CHROMA`
+    from the prompt's manifest-locked `Chroma profile:` line using the
+    snippet in step 4 — do NOT re-derive from the subject palette
+    (the boundary-color hazard is documented there). Use the
     subject block from `$ASSET_WORK/prompt.txt`, but override the
     current role framing:
 
@@ -198,11 +366,31 @@ For each asset:
 
 4. Build the `image_gen` prompt. Take everything in `$ASSET_WORK/prompt.txt` verbatim
    (it carries style anchor, palette hex, role spec, subject block). If the role
-   requires alpha, pick a chroma-key color that doesn't overlap the subject's
-   palette (default `#00ff00` green; use `#ff00ff` magenta if the subject is
-   significantly green-toned; use `#0000ff` blue if the subject carries
-   magenta — see "select chroma-key" in step 8 for the full rule). APPEND
-   this suffix (per the imagegen skill's transparent-image workflow):
+   requires alpha, read `CHROMA_NAME` from the prompt's manifest-locked
+   `Chroma profile:` line (set per pack in `mvp-asset-deliverables.json#_defaults._chroma`,
+   overridable per asset). DO NOT re-derive it from the subject palette —
+   the BOUNDARY color of each profile is the actual extraction risk, not
+   the chroma color itself:
+
+   | Profile | Boundary | Eats palettes containing |
+   |---|---|---|
+   | `green`   | magenta `#ff00ff` | green/forest leaf tones |
+   | `magenta` | yellow `#ffff00`  | fire-yellow, gold, bright orange (50 % fuzz radius ~127 RGB) |
+   | `blue`    | yellow `#ffff00`  | fire-yellow, gold, bright orange (same) |
+
+   Resolve the hex:
+
+       CHROMA_NAME=$(grep -m1 '^Chroma profile:' "$ASSET_WORK/prompt.txt" \
+         | sed -E 's/^Chroma profile: ([a-z]+).*/\1/')
+       [[ -z "$CHROMA_NAME" ]] && CHROMA_NAME=green   # safe fallback (warm palettes survive)
+       case "$CHROMA_NAME" in
+         green)   CHROMA="#00ff00" ;;
+         magenta) CHROMA="#ff00ff" ;;
+         blue)    CHROMA="#0000ff" ;;
+         *) echo "unknown chroma: $CHROMA_NAME" >&2; exit 1 ;;
+       esac
+
+   APPEND this suffix (per the imagegen skill's transparent-image workflow):
 
        Render on a perfectly flat solid ${CHROMA} chroma-key background for background
        removal. The background must be one uniform color with no shadows, gradients,
@@ -386,7 +574,7 @@ For each asset:
                      gryphons, harpies — ANY flyer.
 
        The agent sees three visibly nested SQUARES per cell (each
-       wrapped by a WHITE frame on every side): OUTER (red / blue /
+       wrapped by a WHITE frame on every side): OUTER (deep crimson / blue /
        cyan per profile) → MIDDLE (lighter chroma) → INNER (pure
        chroma — character body fits here). The character's body fits
        inside the 202×202 INNER square, NOT the 262×262 MIDDLE or
@@ -419,7 +607,7 @@ For each asset:
        boundary (top/bottom bands) and is NEVER flattened — its
        presence after generation is the violation signal.
 
-       CHROMA="#00ff00"  CHROMA_NAME="green"    BOUNDARY="#ff00ff"  MIDDLE="#4dff4d"  OUTER="#ff0000"  # default — for orange/red/brown/charcoal/gold/ash palettes (Emberwild); red outer is safe-ish vs warm palettes (pyre-red is just outside the 30 % fuzz radius of pure red)
+       CHROMA="#00ff00"  CHROMA_NAME="green"    BOUNDARY="#ff00ff"  MIDDLE="#4dff4d"  OUTER="#cc0044"  # default — for orange/red/brown/charcoal/gold/ash palettes (Emberwild); deep-crimson OUTER is ~140 RGB from pyre-red (was #ff0000 with only 5-unit margin against pyre-red AA edges)
        CHROMA="#ff00ff"  CHROMA_NAME="magenta"  BOUNDARY="#ffff00"  MIDDLE="#ff4dff"  OUTER="#0000ff"  # for green/forest/verdant palettes; YELLOW boundary (not green) so 50 % fuzz doesn't chew forest leaf-greens; blue outer is safe vs forest
        CHROMA="#0000ff"  CHROMA_NAME="blue"     BOUNDARY="#ffff00"  MIDDLE="#4d4dff"  OUTER="#00ffff"  # for magenta/hot-pink palettes AND ice creatures (cyan/pale-blue palettes); cyan outer overlaps ice palettes, but the OUTER zone is the recovery zone — character bleed there is intentionally clipped
 
@@ -1272,6 +1460,239 @@ START the loop now.
    Pillow (`uv pip install pillow`).
 4. Optional dry run: ask Codex to do just the first 3 assets and then stop, so you
    can spot-check the output before letting it run unattended.
+
+## QC loop (post-Codex review, 2026-05-25)
+
+After each sprite generation, the driver runs a heuristic **quality-control
+loop** per group strip BEFORE final assembly. Goal: catch direction
+mismatches, frozen walk cycles, non-monotonic attack progressions, and
+runaway pose-size variance — and auto-fix what's fixable.
+
+**Per-group flow** (driver invokes for each of the 4 group strips):
+
+```
+attempt = 1
+while attempt ≤ --qc-max-retries (default 3):
+  diag = node scripts/assets.mjs eval-animation <strip> --group=<name> --json
+  if diag.flags.length == 0: ACCEPT
+  for action in autoDecide(diag):
+    case action.type:
+      "flip":     node scripts/assets.mjs flip-cell <strip> --cell=<i> --out=<new>
+      "override": node scripts/assets.mjs override-cell <id> --cell=<i> --target-fill=... --padding-px=... --direction=...
+      "regen":    STUB (Phase 4) — log + exit; operator reruns the unit
+  attempt += 1
+```
+
+If all 4 groups are accepted AND any was modified (a flip happened), the
+driver re-runs `assets:assemble --groups=<accepted-paths>` so the final
+sheet reflects the QC corrections.
+
+**Heuristics** (`scripts/lib/animation-eval.mjs`):
+- Direction — topmost opaque pixel x-position → left/right/ambiguous.
+- Walk-cycle alternation (locomotion) — frame-difference in bottom 30 %.
+- Attack progression (combat) — reach must peak on the contact frame.
+- Anatomy variance — bbox aspect + silhouette area spread.
+
+**Per-cell manifest overrides** (written by `assets:override-cell`):
+- `_painted_cells_overrides.<index>.target_fill` (0 < x ≤ 1).
+- `_painted_cells_overrides.<index>.cell_padding_px` (integer ≥ 0).
+- `_painted_cells_overrides.<index>.direction` ("left" | "right").
+
+The assembler reads these and merges per cell over the shared
+painted_cells template defaults.
+
+**Debug bundles**: every QC attempt writes to
+`.tmp/debug/qc-loop/<asset>-<group>-<ts>/`:
+- `attempt-N-diag.json` — eval-animation output per attempt.
+- `attempt-N-strip.png` — the strip seen at that attempt.
+- `qc-loop-log.json` — final decision log.
+
+**Driver flags**:
+- `--skip-qc` — disable the loop entirely (legacy behavior).
+- `--qc-max-retries=<N>` — change the per-group retry cap (default 3).
+
+**Manual invocation**:
+```bash
+node scripts/assets.mjs qc-group unit:<slug>:sprite \
+  --group=idle --strip=.tmp/<date>/<unit>/sprite/group-1-idle.png \
+  --cells=3 --max-retries=3
+```
+
+A `regen` recommendation from the per-group QC is now handled by the
+**sheet-QC auto-regen path** (see § "Sheet QC" below): the driver
+spawns a fresh `codex exec` session scoped to `--only-group=<phase>`
+to re-render the offending strip, then re-evaluates. With
+`--no-auto-regen` the per-group QC's `regen` recommendation still
+exits the loop and surfaces as a STUCK log line for manual re-run.
+
+## Sheet QC (post-assembly auto-converging review, 2026-05-26)
+
+The per-group QC above runs heuristics on each 3-pose strip — it sees
+one phase at a time, in isolation. Sheet-level defects (one cell
+dominating its row, weak combat-contact frame, abrupt death sequence
+break, wrong-anatomy pose) need a model that can SEE the assembled
+sheet. The driver's Phase 4b runs an auto-converging loop on top of
+the sheet, with THREE evaluation layers feeding it.
+
+### Evaluation layers
+
+1. **Deterministic heuristic**
+   ([scripts/lib/sheet-vision.mjs](../../scripts/lib/sheet-vision.mjs)).
+   Per cell, three measurements:
+   - **bbox** (full silhouette extent — includes extended weapons /
+     limbs).
+   - **silhouette AREA** (opaque pixel count — secondary scale signal).
+   - **bodyBbox** (bbox AFTER eroding thin extensions via
+     `bodyExtent()` in [scripts/lib/magick-bbox.mjs](../../scripts/lib/magick-bbox.mjs)
+     — sword blades, bowstrings, arrow tips peeled off). `bodyBbox.h`
+     is the **primary character-scale signal**: it tracks "perceived
+     character height" without false-firing on poses with extended
+     weapons. Erosion radius scales with cell size (2 px on 96-cell,
+     1 px on tiny UI cells).
+
+   Per group: medians + max for area / bbox / aspect / **bodyBbox**.
+   Flags:
+   - `small-body-h` / `large-body-h`: bodyBbox.h outside phase-aware
+     bounds × `group_median_bodyBbox.h`. Phase-aware: idle 0.90/1.12
+     (standing peers should match tightly), locomotion 0.78/1.30
+     (passing pose is lower), combat 0.70/1.40 (contact pose is lower),
+     death 0.25/1.70 (progressive collapse → lying flat is naturally
+     compact). Rescale factor = `group_median_bodyBbox.h / cell.bodyBbox.h`
+     — direct geometric correction.
+   - `small-area` / `large-area`: area outside `[0.65, 1.50] ×
+     group_median_area`. Catastrophic-only fallback (catches small-wolf
+     renders that body-h might miss); body-h takes precedence when
+     both fire.
+   - `overflow-w` / `overflow-h`: bbox extends past `0.92 × cell_dim`
+     (hard constraint; forced shrink to 0.85 × cell_dim, bypasses
+     damping).
+
+   Aspect ratio is REPORTED to the LLM but NOT flagged by the
+   heuristic — anatomy judgement is the LLM's job. The previous
+   aspect-break heuristic over-fired on legitimate pose variance.
+
+2. **Sheet vision LLM** (`buildSheetEvalPrompt` + codex call).
+   Receives the sheet image + per-cell measurements (full bbox + body
+   bbox + area + aspect + body aspect) + per-group medians (incl.
+   `medianBodyH`, `medianBodyW`) + outlier flags + per-phase
+   animation-flow rules. The prompt explicitly teaches the model
+   that **body bbox is the primary scale signal** and that multiplying
+   `target_fill` by F scales `bodyBbox.h` by F. Returns `rescale` /
+   `flip` / `override` / `regen`.
+
+3. **Animation-flow LLM pass** (`buildAnimationFlowPrompt`, opt-in via
+   `--check-animation-flow` — default ON in the driver). Extracts
+   per-phase 3-cell strips from the assembled sheet and sends each
+   strip through codex with phase-specific rules: combat-CONTACT
+   must be the most prominent of windup → contact → recover;
+   locomotion-PASSING must match stride proportions; death-PROGRESSIVE
+   collapse (each frame "more dead" than previous); idle peers must
+   be tightly similar. Returns the same action shapes, focused on
+   sequence flow.
+
+### Action shapes
+
+- `rescale`: `{ cell, relative_size, reason }` — multiplier on the
+  cell's current effective `target_fill`. Applied via
+  `assets:override-cell --multiply-target-fill=<factor>`. Damped by
+  0.6× toward 1.0 to prevent overshoot; overflow shrinks bypass
+  damping. Clamped to (0, 1.5].
+- `flip`: `{ cell, reason }` — global cell index (0-11); driver maps
+  to (group, in-group-cell) and invokes `assets:flip-cell`.
+- `override`: `{ cell, target_fill?, padding_px?, direction?, reason }`
+  — direct manifest edit when `rescale` doesn't suffice.
+- `regen`: `{ cell, reason }` — the pose itself is wrong (anatomy,
+  identity drift, mismatched animation). With `--auto-regen` (default
+  ON) the driver spawns a fresh `codex exec` scoped to
+  `--only-group=<phase>` per affected phase; capped at
+  `--auto-regen-max-per-phase` attempts (default 2). Without
+  auto-regen, surfaced as STUCK logs + aggregated in
+  `sheet-qc/summary.json#regenStuckCells`.
+
+### Convergence loop
+
+```
+round = 1
+while round ≤ --sheet-qc-max-rounds (default 5):
+  result = eval-sheet (heuristic ∪ vision ∪ animation-flow)
+  if result.actions empty:  ACCEPT, exit
+  oscillation guard:  cells whose rescale direction FLIPPED across
+                      rounds get PROMOTED rescale → regen (the pose
+                      shape can't be fixed by uniform scaling).
+  apply rescale / flip / override
+  if regen actions remain AND --auto-regen:
+    for each phase with regen:  spawn codex --only-group=<phase>
+  re-assemble [--responsive-cell]
+  round += 1
+```
+
+### Driver flags
+- `--skip-sheet-qc` — disable the whole sheet-QC layer.
+- `--sheet-qc-max-rounds=<N>` — convergence cap (default 5).
+- `--sheet-qc-fallback=heuristic|none|always` — how heuristic +
+  vision actions are unioned (default `always`).
+- `--responsive-cell` / `--no-responsive-cell` — grow OR shrink the
+  cell dim to fit enlarged or reduced poses (default ON). The grow is
+  **bidirectional** (v3): lowering a per-cell `target_fill` shrinks
+  the cell on the next assemble; the floor is the role-default cell
+  dim. **Non-square cells are valid** (v3 — square-promotion patch
+  reverted): the hi-Q ↔ runtime uniform-downscale invariant only
+  requires `ratio_w == ratio_h` and both integer (e.g. runtime 128×96
+  + hi-Q 256×192 → 2× / 2× = valid). Wide poses (combat-strike,
+  lying-death) extend horizontally without forcing the cell taller.
+  **Scale anchors on role-default hi-Q cellMin** when this flag is on
+  (v3) — without the anchor, `target_fill > 1` is an infinite cell-
+  growth escalator (each pass measures bigger bbox, grows more). With
+  it, tf=1.06 + role 192 hi-Q always projects to 204 hi-Q → runtime
+  cell of 112; stable across calls. The manifest `_dim` / `_cell_dim`
+  and animset `frameSize` update in lockstep; tests read live dims via
+  `readSpriteDims(assetId)` rather than hardcoding.
+- `--body-anchor` / `--no-body-anchor` — auto-ON when
+  `--responsive-cell` is set (v4). Per-cell composite anchors on the
+  **body-bbox center** (post-erosion) instead of bbox center. Without
+  it, bbox-width variance between frames (e.g. idle 0=66 wide vs idle
+  1=70 wide) shifts the character horizontally by half the delta —
+  a 1-8 px wobble during animation playback. With it, the character
+  body stays at a fixed cell-x across frames; only extended limbs /
+  weapons move. Implementation: split per-cell magick chain into
+  prescale → measure body → composite-at-offset (two spawns per
+  cell, small CPU cost, big visual win). Use `--no-body-anchor` for
+  the legacy single-chain magick path.
+- `--check-animation-flow` / `--no-check-animation-flow` — per-phase
+  3-cell strip review pass (default ON).
+- `--auto-regen` / `--no-auto-regen` — auto-spawn codex on `regen`
+  actions (default ON).
+- `--auto-regen-max-per-phase=<N>` — cap per-phase regen attempts
+  (default 2).
+
+**Debug bundles** per round at
+`.tmp/<date>/<unit>/sprite/debug/sheet-qc/round-<N>/` (written by the
+driver):
+
+- `sheet-before.png` / `sheet-after.png` — sprite snapshots bracketing
+  the round (after = after re-assemble succeeded).
+- `overrides-before.json` / `overrides-after.json` — manifest
+  `_painted_cells_overrides` snapshots; diff to see what changed.
+- `actions.json` — the vision model's action list.
+- `action-results.json` — per-action `override-cell` / `flip-cell`
+  spawn outcomes (status + stdout/stderr tails). First place to look
+  when an action didn't produce the expected change.
+- `eval-sheet-cli-result.json` + `eval-sheet-result.json` — eval-sheet
+  subprocess result + parsed JSON.
+- `assemble-result.json` (+ full `assemble-stdout.txt` /
+  `assemble-stderr.txt` on failure) — re-assemble outcome.
+- `round-log.json` — terse round-level summary
+  (`accepted` / `applied` / `assemble-failed` / `eval-sheet-crash`).
+
+A top-level `sheet-qc/summary.json` aggregates every round; a
+`qc-summary.json` ties together per-group QC + sheet QC into ONE
+entry-point file. The legacy `sheet-eval-round-<N>/` bundle (prompt +
+raw codex response) is still emitted alongside.
+
+**Codex vision capability**: probed once via `codex exec --help` and
+cached at `.tmp/.codex-vision-cap`. If `--image`/`--attach` is supported
+the image is passed as a file; otherwise the PNG is embedded as a
+base64 data URL in the prompt.
 
 ## What this does NOT do (yet)
 

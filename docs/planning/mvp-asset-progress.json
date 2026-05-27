@@ -2,83 +2,32 @@
   "schemaVersion": 1,
   "$comment": "Progress ledger for docs/planning/mvp-asset-deliverables.json. Written by `npm run assets:done -- <id>`. Each entry under `done` records when the asset was marked generated. Reset with `node scripts/assets.mjs reset <id>`.",
   "done": {
-    "unit:ash_scout:sprite": {
-      "at": "2026-05-18T19:42:38.413Z"
-    },
-    "unit:ash_scout:animset": {
-      "at": "2026-05-18T19:42:38.548Z"
-    },
-    "unit:ash_scout:portrait": {
-      "at": "2026-05-18T19:46:37.214Z"
-    },
-    "unit:ash_scout:icon": {
-      "at": "2026-05-18T19:51:34.874Z"
-    },
-    "unit:cinder_scout:sprite": {
-      "at": "2026-05-18T20:12:17.319Z"
-    },
-    "unit:cinder_scout:animset": {
-      "at": "2026-05-18T20:12:17.452Z"
-    },
-    "unit:cinder_scout:portrait": {
-      "at": "2026-05-18T20:17:37.303Z"
-    },
-    "unit:cinder_scout:icon": {
-      "at": "2026-05-18T20:23:00.290Z"
-    },
-    "unit:ash_hound:sprite": {
-      "at": "2026-05-19T06:16:06.691Z"
-    },
-    "unit:ash_hound:animset": {
-      "at": "2026-05-19T06:16:06.877Z"
+    "unit:ash_hound:reference": {
+      "at": "2026-05-26T10:50:28.121Z"
     },
     "unit:ash_hound:portrait": {
-      "at": "2026-05-19T06:19:12.172Z"
+      "at": "2026-05-26T11:01:15.491Z"
     },
     "unit:ash_hound:icon": {
-      "at": "2026-05-19T06:22:23.228Z"
+      "at": "2026-05-26T11:07:35.355Z"
     },
-    "unit:cinder_knight:sprite": {
-      "at": "2026-05-19T06:49:02.824Z"
+    "unit:ash_scout:reference": {
+      "at": "2026-05-26T11:12:10.610Z"
     },
-    "unit:cinder_knight:animset": {
-      "at": "2026-05-19T06:49:02.961Z"
+    "unit:ash_scout:sprite": {
+      "at": "2026-05-26T11:30:42.788Z"
     },
-    "unit:cinder_knight:portrait": {
-      "at": "2026-05-19T06:53:49.071Z"
+    "unit:ash_scout:sprite:hiq": {
+      "at": "2026-05-26T11:30:42.930Z"
     },
-    "unit:cinder_knight:icon": {
-      "at": "2026-05-19T06:57:49.459Z"
+    "unit:ash_scout:animset": {
+      "at": "2026-05-26T11:30:43.070Z"
     },
-    "unit:ember_archer:sprite": {
-      "at": "2026-05-19T09:04:33.247Z"
+    "unit:ash_scout:portrait": {
+      "at": "2026-05-26T11:33:26.586Z"
     },
-    "unit:ember_archer:animset": {
-      "at": "2026-05-19T09:04:33.379Z"
-    },
-    "unit:ember_archer:portrait": {
-      "at": "2026-05-19T09:10:27.705Z"
-    },
-    "unit:ember_archer:icon": {
-      "at": "2026-05-19T09:14:53.127Z"
-    },
-    "unit:ember_marksman:sprite": {
-      "at": "2026-05-19T13:52:05.538Z"
-    },
-    "unit:ember_marksman:animset": {
-      "at": "2026-05-19T13:52:05.669Z"
-    },
-    "unit:ember_marksman:portrait": {
-      "at": "2026-05-19T13:54:13.374Z"
-    },
-    "unit:ember_marksman:icon": {
-      "at": "2026-05-19T13:56:58.254Z"
-    },
-    "unit:emberbinder:portrait": {
-      "at": "2026-05-19T16:44:15.236Z"
-    },
-    "unit:emberbinder:icon": {
-      "at": "2026-05-19T16:47:16.325Z"
+    "unit:ash_scout:icon": {
+      "at": "2026-05-26T11:36:19.401Z"
     }
   }
 }

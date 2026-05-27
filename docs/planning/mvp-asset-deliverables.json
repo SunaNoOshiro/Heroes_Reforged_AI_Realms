@@ -1,5 +1,5 @@
 {
-  "$comment": "MVP asset generation manifest for Heroes Reforged AI Realms. Each entry follows the asset-index.schema.json shape (id/kind/path/sha256). Fields prefixed with _ are GENERATION HINTS for the human/AI producing the file; they are ignored by the runtime (the schema allows additionalProperties). After generating each real binary, recompute its sha256 by running `npm run generate:asset-index` inside the pack root.",
+  "$comment": "MVP asset generation manifest for Heroes Reforged AI Realms. Each entry follows the asset-index.schema.json shape (id/kind/path/sha256). Fields prefixed with _ are GENERATION HINTS for the human/AI producing the file; they are ignored by the runtime (the schema allows additionalProperties). After generating each real binary, recompute its sha256 by running `npm run generate:asset-index` inside the pack root. Per-asset PAINTED-CELL OVERRIDES: any sprite asset MAY carry `_painted_cells_overrides` — a map of cell-index (as string) → { target_fill?: number (0, 1.5], cell_padding_px?: integer ≥ 0, direction?: \"left\"|\"right\" }. The assembler merges these per cell over the shared style_guide.animation_template.minimum_viable_pattern.painted_cells defaults. Written by `npm run assets:override-cell` (now also accepts `--multiply-target-fill=<factor>` which reads the current effective target_fill and writes the multiplied value) and consumed by the QC loop (assets:qc-group + assets-codex-driver --no-skip-qc + the post-assembly assets:eval-sheet vision pass which emits a `rescale` action that the driver applies via override-cell --multiply-target-fill). For sprites whose poses don't fit the default 96×96 runtime cell at target_fill > 1.0, run `assets:assemble … --responsive-cell` so the cell + sheet dim grow to fit (rounded to multiples of 16) and the asset entry's _dim/_cell_dim + the animset.json frameSize update in lockstep. Suppress the manifest write-back with --no-manifest-sync.",
   "totals": {
     "packs": 2,
     "asset_entries": 318,
@@ -283,6 +283,180 @@
             "use": "grass, foliage"
           }
         ]
+      },
+      "prismatic": {
+        "mood": "the Emberwild palette plus cool secondaries — embers next to azure runes, gold next to violet sigils. Same warm core, broader chromatic vocabulary. For higher-tier units carrying multi-school magic or ceremonial regalia.",
+        "primary": [
+          {
+            "name": "ember-orange",
+            "hex": "#F25C29",
+            "use": "fire accents, glowing motes"
+          },
+          {
+            "name": "pyre-red",
+            "hex": "#B82800",
+            "use": "deep flame, hot metal"
+          },
+          {
+            "name": "charcoal",
+            "hex": "#2A2A30",
+            "use": "armor shadow, robe interior"
+          },
+          {
+            "name": "ash-white",
+            "hex": "#E8E0D5",
+            "use": "highlights, bone, linen"
+          },
+          {
+            "name": "gold",
+            "hex": "#D9A441",
+            "use": "trim, regalia, rivets"
+          },
+          {
+            "name": "azure",
+            "hex": "#3274C8",
+            "use": "rune glow, secondary magic"
+          },
+          {
+            "name": "violet",
+            "hex": "#7D3CA5",
+            "use": "sigil glow, mystic accent"
+          },
+          {
+            "name": "teal",
+            "hex": "#1C8C8C",
+            "use": "alternate aura, cool counterpoint"
+          }
+        ],
+        "secondary": [
+          {
+            "name": "ember-yellow",
+            "hex": "#FFB347",
+            "use": "fire highlight core"
+          },
+          {
+            "name": "rose",
+            "hex": "#D44A6B",
+            "use": "warm-cool transition, blood reds"
+          },
+          {
+            "name": "indigo",
+            "hex": "#3A2B68",
+            "use": "shadow under violet sigils"
+          },
+          {
+            "name": "silver",
+            "hex": "#C8CCD4",
+            "use": "cool metal trim, contrast to gold"
+          }
+        ],
+        "forbidden": "pure saturated chroma green (the chroma-key target). No neon green tints anywhere."
+      },
+      "verdant": {
+        "mood": "forest-witch / grove-warden. Deep forest greens with bark browns, leaf gold, moss accents. Mystical but grounded; less fire, more growth.",
+        "primary": [
+          {
+            "name": "forest-green",
+            "hex": "#228B22",
+            "use": "primary leaves, robe field, moss base"
+          },
+          {
+            "name": "leaf-green",
+            "hex": "#4DA64D",
+            "use": "highlight foliage, magical chlorophyll glow"
+          },
+          {
+            "name": "bark-brown",
+            "hex": "#5C4033",
+            "use": "wood armor, trunk skin, branch"
+          },
+          {
+            "name": "moss-grey",
+            "hex": "#8A9A5B",
+            "use": "lichen, weathered cloth, neutral mid-tone"
+          },
+          {
+            "name": "gold-amber",
+            "hex": "#C8923C",
+            "use": "autumn leaf trim, sap accents"
+          },
+          {
+            "name": "off-white",
+            "hex": "#EEE6D1",
+            "use": "bone, pale-flower highlight, cream linen"
+          }
+        ],
+        "secondary": [
+          {
+            "name": "deep-emerald",
+            "hex": "#0E5A2C",
+            "use": "shadow side of leaves"
+          },
+          {
+            "name": "olive",
+            "hex": "#6B7F23",
+            "use": "darker grass tone, neutral blend"
+          },
+          {
+            "name": "umber",
+            "hex": "#3E2A20",
+            "use": "deep wood shadow, hood interior"
+          }
+        ],
+        "forbidden": "pure saturated chroma magenta (the chroma-key target). No bright pinks, fuchsias, or hot magentas anywhere on the character."
+      },
+      "frostbound": {
+        "mood": "ice / frost-magic. Pale blues, white, silver, with cool purple as accent. Light radiates inward like a held breath in cold air.",
+        "primary": [
+          {
+            "name": "ice-white",
+            "hex": "#F0F8FF",
+            "use": "robe field, breath plume, frost mist"
+          },
+          {
+            "name": "pale-blue",
+            "hex": "#B0E0E6",
+            "use": "ice highlight, cold glow"
+          },
+          {
+            "name": "frost-cyan",
+            "hex": "#8AC8D8",
+            "use": "frozen edges, mid-tone cool"
+          },
+          {
+            "name": "deep-blue",
+            "hex": "#1F4068",
+            "use": "shadow under ice, robe interior"
+          },
+          {
+            "name": "silver",
+            "hex": "#C8CCD4",
+            "use": "metal trim, frost-rimmed weapon"
+          },
+          {
+            "name": "ice-violet",
+            "hex": "#7E5BA8",
+            "use": "magical accent, eye glow, sigil"
+          }
+        ],
+        "secondary": [
+          {
+            "name": "steel-blue",
+            "hex": "#4682B4",
+            "use": "deeper armor tone"
+          },
+          {
+            "name": "pearl",
+            "hex": "#E5E1D8",
+            "use": "warmer-leaning highlight, contrast to pure white"
+          },
+          {
+            "name": "indigo",
+            "hex": "#1B1B3A",
+            "use": "deepest shadow, hood interior"
+          }
+        ],
+        "forbidden": "pure saturated chroma blue (the chroma-key target). No pure-blue rim light on the character. Cool blues stay in the pale-blue / frost-cyan / deep-blue range, never #0000ff."
       }
     },
     "animation_template": {
@@ -371,98 +545,115 @@
       ],
       "total_frames_typical": 20,
       "minimum_viable_pattern": {
-        "$comment": "First-pass minimum. 12 painted cells across the top 2 rows produce 20 played frames. Generated as TWO horizontal strips of 6 poses each via two image_gen calls: strip A = idle + locomotion (cells 0-5, row 0), strip B = combat + death (cells 6-11, row 1). Strip B is generated with strip A as a visual reference so the character is identical across both strips. Rows 2-4 stay transparent and can be painted later to upgrade to target tier.",
+        "$comment": "First-pass minimum. 12 painted cells across the top 2 rows produce 20 played frames. Generated as FOUR horizontal mini-strips of 3 poses each via four image_gen calls — one per animation phase (idle, locomotion, combat, death). 3 poses per call (vs the old 6) ~doubles the AI's per-pose pixel budget and reduces pose-interference within a single image. No K=2 candidate-and-pick step; each call is final and the operator regenerates only the affected group if a pose is bad. The output is a HI-Q master sheet at 2x runtime resolution (creature-sprite-hiq role); the runtime creature-sprite is a magick-downscale of that master so the original AI detail stays on disk for portrait / icon reuse. Strip A / strip B field on each cell is retained as a legacy alias (strip A ≡ groups idle+locomotion, strip B ≡ groups combat+death) for any pipeline still keyed off it.",
         "unique_painted_cells": 12,
         "total_played_frames": 20,
         "sheet_layout": "Sheet is (cols × cellW) by (rows × cellH); for the creature-sprite role default the grid is 6 columns × 5 rows of 128x96 cells (768x480 sheet). The top TWO rows are painted (cells 0-11 in a 6x2 grid). Rows 2-4 stay fully transparent. Per-asset _cell_dim overrides rescale the whole sheet proportionally.",
         "grid_indexing": "Row-major from top-left. Each cell is cellW x cellH (default 128x96 from creature-sprite role; per-asset _cell_dim overrides). Row 0 cells 0-5: pixel x = 0, cellW, 2*cellW, 3*cellW, 4*cellW, 5*cellW. Row 1 cells 6-11: same x sequence, y = cellH. The painted_cells array below lists the exact pixel offsets at the role default; the assembler recomputes them when an override applies.",
-        "generation_strategy": "Seeded-reference + K=2 workflow: FOUR image_gen calls per sprite (K=2 attempts per strip × 2 strips). (1) Build one canonical creature reference (`$WORK/unit-references/<slug>/reference-alpha.png`) — reused later by unit-portrait and unit-icon. (2) Run `npm run assets:seed-template` to produce a 2172x724 seeded template with THREE visibly nested SQUARES (height = width) per cell + a WHITE frame on all 4 sides, IDENTICAL layout across all unit types (only the per-profile colors vary): WHITE frame (top + bottom 201 px, left + right 20 px — hard boundary; any non-white pixel here is a loud violation); OUTER 322×322 square filled with a per-profile distinct color (red for green chroma / blue for magenta / cyan for blue chroma) — recovery zone, soft fail; MIDDLE 262×262 square (lighter chroma — safezone, weapons / extras allowed); INNER 202×202 square filled with pure CHROMA — character body must fit here; BOUNDARY-colored vertical dividers between cells. Each nested zone is uniformly inset 30 px from the next, and all three zones are SQUARES. The scaled creature cutout is resized to fit inside the INNER square (aspect-preserving, longer side = 202 px) and composited centered on top; the chroma shows around the creature as a visible footprint marker. (3) Generate STRIP A (cells 0-5, idle + locomotion) TWICE with the same seeded-preserve prompt; both attempts load `seeded-template.png` + `reference-alpha.png` as references. (4) Generate STRIP B (cells 6-11, combat + death) TWICE the same way — reload the seeded template + alpha reference each call; STRIP B must NOT use strip A as identity reference. (5) Per attempt, run `magick -fuzz 50% -opaque $BOUNDARY -fuzz 30% -opaque $MIDDLE -fuzz 30% -opaque $OUTER -fuzz 15% -opaque $WHITE` to flatten BOUNDARY + MIDDLE + OUTER + WHITE back to chroma (four flatten passes — the INNER box is already chroma, no inner flatten pass needed; the WHITE frame uses a tight 15 % fuzz so it catches the frame + AA feather but NOT character ash-white pixels), then `remove_chroma_key.py --key-color $CHROMA` for alpha (NOT --auto-key border, since the border is now WHITE). Phase-2 violation detection (does the agent paint into the WHITE frame?) inspects the RAW pre-flatten strip BEFORE this step destroys the frame. (6) Feed the 4 cleaned strips to `assets:assemble <id> --candidates-a=A1.png,A2.png --candidates-b=B1.png,B2.png --cell-mode=deterministic --cell-size=WxH`; the contour-aware picker scores each cell and recombines the best per pose-slot. Full procedure: docs/planning/codex-asset-generation-loop.md.",
-        "strip_a_purpose": "Idle and locomotion poses. Character is alive and upright across all 6 cells. Easier for the AI to maintain consistency since all 6 poses share a common 'standing-and-walking' context. Generated K=2 times; the picker recombines the best cells per pose-slot.",
-        "strip_b_purpose": "Combat and death poses. Character is fighting or dying. Generated K=2 times the same way — both attempts reload the seeded template + alpha reference for identity. STRIP B does NOT use strip A as a reference; the seeded template + alpha reference are sufficient and avoid cross-strip drift propagation.",
+        "generation_strategy": "Seeded-reference + 4-group workflow: FOUR image_gen calls per sprite, each rendering 3 poses for ONE animation phase. (1) Build one canonical creature reference (`$UNIT_WORK/reference-alpha.png`, also mirrored to the pack at `assets/references/<slug>.png` via the `unit:<slug>:reference` asset) — reused for sprite + portrait + icon so all three look like one character. (2) Run `npm run assets:seed-template -- --cells=3 --chroma=<from manifest>` to produce a 1086x362 seeded template — solid chroma rectangle with a thin (4-px) chroma-tinted frame outline drawn around each cell's 272x272 safe zone (chroma-tinted frame layout v4, 2026-05-23). The frame color sits inside the chroma-key kill zone so it removes cleanly along with the chroma background. The 3 reference creatures composited centered inside each framed safe zone (~75% cell area) give the AI both an identity anchor and an explicit visible boundary. The 45-px chroma margin between each frame and the slice line (at x=362, x=724) leaves headroom for action poses. (3) Run FOUR image_gen calls — group 1 idle (cells 0-2: relaxed standing + breath variant + neutral anchor), group 2 locomotion (cells 3-5: stride A + passing + stride B), group 3 combat (cells 6-8: windup + contact + recover), group 4 death (cells 9-11: hit recoil + falling + lying) — each call loads the seeded template + reference-alpha.png as references and is single-shot (no K=2). (4) Per call, SINGLE chroma-key step (no flatten): `python remove_chroma_key.py --input group-N-<phase>-raw.png --key-color $CHROMA --out group-N-<phase>.png --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill`. Identical to the reference-image pipeline — both chroma and frame share one chroma-key kill zone, so chroma-key alone removes both. Character pixels survive untouched unless the AI painted chroma onto the character (COLOR GUARD clause in driver prompt forbids that). (5) Feed the 4 cleaned mini-strips to `assets:assemble <id> --groups=1=g1.png,2=g2.png,3=g3.png,4=g4.png --cell-size=WxH`. The assembler shared-scales across all 4 mini-strips (MAX anchor + per-cell horizontal trim), composites a HI-Q master sheet at 2× the runtime cell size (creature-sprite-hiq role), and emits the runtime sprite as a magick-downscale of that master. If a group looks bad on review, regenerate only that 3-pose call. Full procedure: docs/planning/codex-asset-generation-loop.md.",
+        "group_1_idle_purpose": "Three idle / neutral-hold poses (cells 0, 1, 2). One AI call → coherent breathing-cycle variants the engine alternates. With 3 cells in one call, the AI can naturally vary head tilt / weight shift / hand position WITHOUT the character drifting between the variants.",
+        "group_2_locomotion_purpose": "Three walk-cycle keys (cells 3, 4, 5): stride A (left foot lead), passing pose, stride B (right foot lead). One AI call → naturally consistent stride spacing and weapon-arm swing across the three keys. Replaces the old 4-pose stride/contact pair; the move sequence now uses [strideA, passing, strideB, passing] as its loop, footsteps fire on the stride keys.",
+        "group_3_combat_purpose": "Three attack keys (cells 6, 7, 8): windup, contact (damage frame), recover. One AI call → consistent weapon path through the swing arc. Damage event still fires on the contact frame (cell 7) like before.",
+        "group_4_death_purpose": "Three damage-and-fall keys (cells 9, 10, 11): hit recoil (standing-but-staggered), falling (mid-collapse), lying (final resting pose). One AI call → coherent body-language transition from upright impact to ground rest. This is the historically-troublesome group; if a regen is needed it costs one image_gen call.",
+        "deprecated_strip_a_purpose": "[legacy] Cells 0-5 collectively. Retained as a compatibility alias for any pipeline still keyed off the `strip` field; the canonical partition is now the 4 groups above.",
+        "deprecated_strip_b_purpose": "[legacy] Cells 6-11 collectively. See deprecated_strip_a_purpose.",
+        "per_cell_optional_fields": "Each painted_cells[] entry MAY carry these optional fields (read by scripts/assets.mjs cmdAssembleGroups): `target_fill` (number, 0 < x ≤ 1, default 0.92) sets the fraction of cell-min-dim the pose should fill at max-axis; `cell_padding_px` (integer ≥ 0, default 8) sets the hard inset on all sides; `direction` (\"left\" | \"right\", optional) operator-pinned facing override that the QC loop uses as ground truth. Per-cell values can be GLOBALLY shared across creatures (set here in the template) or PER-ASSET (set in asset._painted_cells_overrides — see top-level $comment). Per-asset values win.",
         "painted_cells": [
           {
             "index": 0,
+            "group": "idle",
             "strip": "A",
             "pixel_offset": "(0, 0)",
             "intent": "idle A — relaxed standing pose",
-            "ai_pose_directive": "Standing relaxed. Weight evenly on both feet. Weapon lowered along the body. Head facing slightly forward. Calm and alert. The pose this character spends the most time in."
+            "ai_pose_directive": "Idle anchor — the character at rest, per the subject's pose_idle. Weight balanced (both feet for bipeds, all four limbs for quadrupeds, hover for flyers). Primary striking element (weapon / fangs / claws / beak) held in its idle position. Head oriented as pose_idle specifies. Calm and alert. The pose this character spends the most time in."
           },
           {
             "index": 1,
+            "group": "idle",
             "strip": "A",
             "pixel_offset": "(128, 0)",
             "intent": "idle B — subtle breath variation",
-            "ai_pose_directive": "Same standing position as idle A, but weight subtly shifted to one foot. Slight head tilt OR weapon hand rotated a few degrees. Reads as 'breathing' when alternated with idle A."
+            "ai_pose_directive": "Subtle breath variation on idle A. Same overall pose_idle silhouette, but with one minor shift — weight onto one foot (biped), onto one foreleg (quadruped), wing-beat phase (flyer), OR a slight head tilt. Reads as 'breathing' when alternated with idle A."
           },
           {
             "index": 2,
+            "group": "idle",
             "strip": "A",
             "pixel_offset": "(256, 0)",
-            "intent": "stride A — left foot forward",
-            "ai_pose_directive": "Mid-step walking, body angled slightly forward. LEFT foot planted forward, RIGHT foot pushing off behind. Weapon arm swings opposite to the leading foot (right arm forward, left arm trailing). Reads as 'walking, left foot leading'."
+            "intent": "idle anchor — reusable for hit-recover or low-action filler",
+            "ai_pose_directive": "Third idle variant: same pose_idle silhouette, weight slightly back, primary striking element in its most neutral hold. Reads as a stable 'neutral hold' the hit sequence can return to. (Cells 0-2 are all idle so a single AI call renders three coherent breathing-cycle variants.)"
           },
           {
             "index": 3,
+            "group": "locomotion",
             "strip": "A",
             "pixel_offset": "(384, 0)",
-            "intent": "stride B — right foot forward (mirror)",
-            "ai_pose_directive": "Mirror of stride A. RIGHT foot planted forward, LEFT foot pushing off behind. Weapon arm mirror: left arm forward, right arm trailing. Reads as 'walking, right foot leading'."
+            "intent": "stride A — left foot forward",
+            "ai_pose_directive": "Mid-step locomotion, body angled slightly forward. BIPEDS: LEFT foot planted forward, RIGHT foot pushing off; opposite arm swings forward (right arm forward, left arm trailing). QUADRUPEDS: diagonal pair leading — left foreleg + right hindleg planted forward, right foreleg + left hindleg pushing off. FLYERS: left wing on power-down stroke. Reads as 'moving, left-side leading'."
           },
           {
             "index": 4,
+            "group": "locomotion",
             "strip": "A",
             "pixel_offset": "(512, 0)",
             "intent": "passing pose — transitional mid-step",
-            "ai_pose_directive": "Transitional walking pose between strides. Both feet close together — one rising, the other just landing. Body at the LOWEST point of the step cycle (slight knee bend). Weapon held neutral."
+            "ai_pose_directive": "Transitional locomotion pose between strides. Limbs at their closest passing point — one rising, one just landing. Body at the LOWEST point of the cycle (slight joint flex). Primary striking element held neutral."
           },
           {
             "index": 5,
+            "group": "locomotion",
             "strip": "A",
             "pixel_offset": "(640, 0)",
-            "intent": "contact pose — foot landing",
-            "ai_pose_directive": "The instant a forward foot just lands. Body weight transferring DOWN, knee slightly bent on the landing leg. Weapon arm neutral. Reads as 'just landed a step', distinct from passing pose by the impact intent."
+            "intent": "stride B — right foot forward (mirror)",
+            "ai_pose_directive": "Mirror of stride A. BIPEDS: RIGHT foot planted forward, LEFT foot pushing off; opposite-arm mirror (left arm forward, right arm trailing). QUADRUPEDS: opposite diagonal pair leading — right foreleg + left hindleg planted forward. FLYERS: right wing on power-down stroke. Reads as 'moving, right-side leading'. Group order: stride A (3) → passing (4) → stride B (5) so the AI sees the cycle left-to-right within one call."
           },
           {
             "index": 6,
+            "group": "combat",
             "strip": "B",
             "pixel_offset": "(0, 96)",
             "intent": "attack windup — weapon drawn back",
-            "ai_pose_directive": "Weapon drawn FULLY back, body coiled. Front foot planted, rear leg pushing forward. Weapon arm at the far back of its swing arc. Reads as 'about to strike'."
+            "ai_pose_directive": "Attack windup. Body coiled, weight loaded into the rear half. Primary striking element drawn FULLY back to the far end of its arc — per the subject's weapons field (weapon raised; fangs bared with head pulled back; claws cocked; beak drawn back). Reads as 'about to strike'."
           },
           {
             "index": 7,
+            "group": "combat",
             "strip": "B",
             "pixel_offset": "(128, 96)",
             "intent": "attack contact — strike landing (damage frame)",
-            "ai_pose_directive": "STRIKE LANDING. Weapon at the moment of impact, arm fully extended forward. Body weight transferring forward, lead foot planted hard. The damage event in the attack sequence fires on THIS cell — this is the visual hit."
+            "ai_pose_directive": "STRIKE LANDING — the subject's pose_attack_contact at the moment of impact. Body weight fully transferred forward, lead limb planted hard. Primary striking element extended / contacting per the subject's weapons (weapon at full reach; jaws closing; claws raking; beak striking). The damage event in the attack sequence fires on THIS cell — this is the visual hit."
           },
           {
             "index": 8,
+            "group": "combat",
             "strip": "B",
             "pixel_offset": "(256, 96)",
             "intent": "attack recover — follow-through",
-            "ai_pose_directive": "Follow-through. Weapon swept past the target, arm extended past the body. Body slightly off-balance, weight shifting back toward neutral. Reads as 'just struck, recovering'."
+            "ai_pose_directive": "Follow-through. Primary striking element swept past the target's position. Body slightly off-balance, weight shifting back toward neutral. Reads as 'just struck, recovering'."
           },
           {
             "index": 9,
+            "group": "death",
             "strip": "B",
             "pixel_offset": "(384, 96)",
             "intent": "hit recoil — body twisted by impact",
-            "ai_pose_directive": "Body twisted away from impact, shoulder back, free arm reflexively raised, head jerked aside. Still standing but staggered. Reads as 'taking damage'."
+            "ai_pose_directive": "Hit recoil — the subject's pose_hit. Body twisted away from impact, head jerked aside. BIPEDS: free arm reflexively raised. QUADRUPEDS: head down, shoulders flinching. FLYERS: wings momentarily faltering. Still on its feet / wings / hover but staggered. Reads as 'taking damage'. Grouped with death (10, 11) so one AI call covers the full damage→fall→lie sequence with coherent body language."
           },
           {
             "index": 10,
+            "group": "death",
             "strip": "B",
             "pixel_offset": "(512, 96)",
             "intent": "death falling — mid-collapse",
-            "ai_pose_directive": "Knees buckling, body pitching forward, weapon dropping from hand. Still upright but visibly collapsing. The instant of dying."
+            "ai_pose_directive": "Mid-collapse. BIPEDS: knees buckling, body pitching forward, weapon dropping from hand. QUADRUPEDS: forelegs buckling, head dropping low, hindlegs giving way. FLYERS: wings folding, body losing altitude. Still partly held but visibly collapsing. The instant of dying."
           },
           {
             "index": 11,
+            "group": "death",
             "strip": "B",
             "pixel_offset": "(640, 96)",
             "intent": "death lying — final resting pose",
-            "ai_pose_directive": "Body fully on the ground, lying still, weapon dropped beside the body. Hood may have fallen back. The final resting pose."
+            "ai_pose_directive": "The subject's pose_death — body fully at rest. BIPEDS: lying still, weapon dropped beside the body. QUADRUPEDS: limbs splayed naturally, head down. FLYERS: collapsed on the ground, wings folded or splayed. The final resting pose."
           }
         ],
         "sequences": [
@@ -471,22 +662,20 @@
             "frames": [
               0,
               1,
-              0,
+              2,
               1
             ],
             "fps": 6,
             "loop": true,
             "events": [],
-            "intent": "alternates idle A and B — 4 played frames, 2 unique cells (from strip A)"
+            "intent": "idle A → idle B → neutral anchor → idle B — 4 played frames, 3 unique cells (group 1: idle). The third frame (cell 2, neutral anchor) breaks the 2-cell A/B oscillation and adds a subtle 'micro-rest' between breath cycles."
           },
           {
             "name": "move",
             "frames": [
-              2,
-              4,
               3,
+              4,
               5,
-              2,
               4
             ],
             "fps": 10,
@@ -503,7 +692,7 @@
                 "ref": "audio:<entity>:footstep"
               }
             ],
-            "intent": "stride A / pass / stride B / contact / stride A / pass — 6 played frames, 4 unique cells (all from strip A). Full walk cycle with footstep sounds on each stride frame."
+            "intent": "stride A / passing / stride B / passing — 4 played frames, 3 unique cells (group 2: locomotion). Full walk cycle, footsteps fire on each stride key (frames 0 and 2). The contact pose from the legacy 6-pose locomotion was dropped to fit the 3-poses-per-call partition; the passing pose covers both transition slots."
           },
           {
             "name": "attack",
@@ -527,7 +716,7 @@
                 "ref": "audio:<entity>:attack"
               }
             ],
-            "intent": "windup / CONTACT (hold) / recover — 4 played frames, 3 unique cells (all from strip B). Damage event lands on frame 1 (cell 7, the contact pose)."
+            "intent": "windup / CONTACT (hold) / recover — 4 played frames, 3 unique cells (group 3: combat). Damage event lands on frame 1 (cell 7, the contact pose)."
           },
           {
             "name": "hit",
@@ -544,7 +733,7 @@
                 "ref": "audio:<entity>:hit"
               }
             ],
-            "intent": "recoil then back to idle. 2 played frames, 2 cells: one new (9, from strip B) plus reused idle A (0, from strip A)."
+            "intent": "recoil then back to idle. 2 played frames, 2 cells: hit recoil (9, from group 4) plus reused idle A (0, from group 1)."
           },
           {
             "name": "death",
@@ -563,7 +752,7 @@
                 "ref": "audio:<entity>:death"
               }
             ],
-            "intent": "fall / settle / hold / hold — 4 played frames, 2 cells (10 and 11, both from strip B)."
+            "intent": "fall / settle / hold / hold — 4 played frames, 2 cells (10 and 11, group 4: death)."
           }
         ],
         "upgrade_path": "To move from minimum (12 cells across top 2 rows) to target (20+ cells across all 5 rows): paint additional cells at currently-unused grid positions (cells 12-29 in rows 2-4) and extend the unit's animset.json sequence.frames[] arrays to reference the new indices. The engine plays whatever the JSON declares — no code change, no schema change, saves and replays remain compatible."
@@ -604,6 +793,16 @@
         "transparent_bg": true,
         "baked_shadow": true,
         "facing": "right"
+      },
+      "creature-sprite-hiq": {
+        "dim_px": "256x192 per frame",
+        "sheet_dim_px": "1536x960",
+        "format": "PNG (alpha)",
+        "uses_animation_template": true,
+        "transparent_bg": true,
+        "baked_shadow": true,
+        "facing": "right",
+        "$comment": "Hi-Q master sheet at 2x the runtime creature-sprite resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline (see minimum_viable_pattern.generation_strategy). The runtime creature-sprite entry is produced by magick-downscaling this master — keeps the original AI detail on disk for portrait / icon reuse and review. Per-asset _cell_dim overrides on the hi-q asset must be exactly 2x the matching runtime sprite's _cell_dim (e.g. 192x192 hi-q ↔ 96x96 runtime)."
       },
       "unit-portrait": {
         "dim_px": "256x256",
@@ -754,6 +953,15 @@
         "format": "PNG (alpha)",
         "framing": "centered heraldic crest, bold silhouette, no inner text",
         "transparent_bg": true
+      },
+      "unit-reference": {
+        "dim_px": "1024x1024",
+        "format": "PNG (alpha)",
+        "uses_animation_template": false,
+        "transparent_bg": true,
+        "facing": "right",
+        "framing": "full-body character reference, clean neutral pose, generous padding, no scene, no extra characters, no text",
+        "$comment": "Canonical identity source generated FIRST per unit. Reused as the seed-template reference for the :sprite (4-group flow) and as the identity-source input for :portrait and :icon. Shipped in the pack so future regens never need to re-derive the character."
       }
     },
     "music": {
@@ -848,9 +1056,21 @@
       "_summary": "Single faction pack shipped in MVP. Fire/ash theme. Palette: deep charcoal greys, ember orange, pyre red, ash white, gold accents.",
       "_defaults": {
         "_palette": "emberwild",
-        "_faction_name": "Emberwild"
+        "_faction_name": "Emberwild",
+        "_chroma": "green"
       },
       "assets": [
+        {
+          "id": "unit:ash_scout:reference",
+          "kind": "image",
+          "path": "assets/references/ash-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 1,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:ash_scout:sprite",
+          "_desc": "Canonical creature reference for ash_scout. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
         {
           "id": "unit:ash_scout:sprite",
           "kind": "image",
@@ -858,9 +1078,12 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 1,
-          "_dim": "96x96",
+          "_dim": "768x480",
           "_frames": 20,
           "_frame_budget": "minimum",
+          "_test_priority": 1,
+          "_test_archetype": "simple-humanoid",
+          "_test_purpose": "T1 baseline. Single weapon, no FX. Smallest surface area to verify the end-to-end pipeline.",
           "_subject": {
             "name": "Ash Scout",
             "archetype": "humanoid light scout, lithe ~5'6\", agile",
@@ -878,7 +1101,32 @@
             "signature_detail": "ember pendant glows warm at collar even in shadow"
           },
           "_desc": "T1 base. Lithe scout in scorched leathers, ashy grey skin, short curved blade, sand-coloured hood. Pose: alert, blade lowered.",
-          "_cell_dim": "96x96"
+          "_cell_dim": "128x96",
+          "_painted_cells_overrides": {
+            "1": {
+              "target_fill": 0.92
+            },
+            "7": {
+              "target_fill": 1.07
+            },
+            "11": {
+              "target_fill": 1.1375
+            }
+          }
+        },
+        {
+          "id": "unit:ash_scout:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/ash-scout-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 1,
+          "_dim": "1536x960",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:ash_scout:sprite",
+          "_cell_dim": "256x192",
+          "_desc": "Hi-Q master sheet for ash_scout at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ash_scout:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:ash_scout:portrait",
@@ -964,6 +1212,17 @@
           "_desc": "Soft boot on ash/gravel."
         },
         {
+          "id": "unit:cinder_scout:reference",
+          "kind": "image",
+          "path": "assets/references/cinder-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 1,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:cinder_scout:sprite",
+          "_desc": "Canonical creature reference for cinder_scout. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:cinder_scout:sprite",
           "kind": "image",
           "path": "assets/sprites/cinder-scout.png",
@@ -973,6 +1232,9 @@
           "_dim": "96x96",
           "_frames": 20,
           "_frame_budget": "minimum",
+          "_test_priority": 2,
+          "_test_archetype": "simple-humanoid",
+          "_test_purpose": "T1 sibling. Same archetype with a palette shift (more red); verifies palette swap doesn't break extraction.",
           "_subject": {
             "name": "Cinder Scout",
             "archetype": "humanoid upgraded scout, same silhouette as ash_scout",
@@ -991,6 +1253,20 @@
           },
           "_desc": "T1 upgrade. Same silhouette as ash_scout but glowing ember veins on cloak hem and blade edge, gold studs.",
           "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:cinder_scout:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/cinder-scout-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 1,
+          "_dim": "192x192",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:cinder_scout:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for cinder_scout at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:cinder_scout:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:cinder_scout:portrait",
@@ -1066,15 +1342,30 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:ash_hound:reference",
+          "kind": "image",
+          "path": "assets/references/ash-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 2,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:ash_hound:sprite",
+          "_desc": "Canonical creature reference for ash_hound. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:ash_hound:sprite",
           "kind": "image",
           "path": "assets/sprites/ash-hound.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 2,
-          "_dim": "96x96",
+          "_dim": "768x480",
+          "_cell_dim": "128x96",
           "_frames": 20,
           "_frame_budget": "minimum",
+          "_test_priority": 7,
+          "_test_archetype": "quadruped",
+          "_test_purpose": "T2 quadruped. Wide stance, tail, four legs across cells — tests nose-to-tail containment in walking poses.",
           "_subject": {
             "name": "Ash Hound",
             "archetype": "wolf-sized quadruped beast, predator",
@@ -1091,7 +1382,41 @@
             "personality": "aggressive, pack-instinctive predator",
             "signature_detail": "amber eyes glow even in death-frame; iron-rune collar tag always visible"
           },
-          "_desc": "T2 base. Wolf-sized beast, charcoal fur, ember-glow eyes, fangs bared."
+          "_desc": "T2 base. Wolf-sized beast, charcoal fur, ember-glow eyes, fangs bared.",
+          "_painted_cells_overrides": {
+            "2": {
+              "target_fill": 0.92
+            },
+            "4": {
+              "target_fill": 1.0994
+            },
+            "7": {
+              "target_fill": 1.1638
+            },
+            "9": {
+              "target_fill": 0.92
+            },
+            "10": {
+              "target_fill": 1
+            },
+            "11": {
+              "target_fill": 0.92
+            }
+          }
+        },
+        {
+          "id": "unit:ash_hound:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/ash-hound-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 2,
+          "_dim": "1536x960",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:ash_hound:sprite",
+          "_cell_dim": "256x192",
+          "_desc": "Hi-Q master sheet for ash_hound at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ash_hound:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:ash_hound:portrait",
@@ -1169,6 +1494,17 @@
           "_desc": "Padded paws on ash."
         },
         {
+          "id": "unit:pyre_hound:reference",
+          "kind": "image",
+          "path": "assets/references/pyre-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 2,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:pyre_hound:sprite",
+          "_desc": "Canonical creature reference for pyre_hound. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:pyre_hound:sprite",
           "kind": "image",
           "path": "assets/sprites/pyre-hound.png",
@@ -1178,6 +1514,9 @@
           "_dim": "96x96",
           "_frames": 20,
           "_frame_budget": "minimum",
+          "_test_priority": 8,
+          "_test_archetype": "quadruped-glow",
+          "_test_purpose": "T2 sibling with fire-vein detail; verifies ember veins survive the new dark-cyan OUTER.",
           "_subject": {
             "name": "Pyre Hound",
             "archetype": "ash_hound variant with active flame manifestation",
@@ -1195,6 +1534,20 @@
             "signature_detail": "continuous spine-flame motion across ALL frames"
           },
           "_desc": "T2 upgrade. Hound with flames erupting along spine and tail tip; eyes molten gold."
+        },
+        {
+          "id": "unit:pyre_hound:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/pyre-hound-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 2,
+          "_dim": "192x192",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:pyre_hound:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for pyre_hound at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:pyre_hound:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:pyre_hound:portrait",
@@ -1270,6 +1623,17 @@
           "_desc": "Padded paw + tiny ember pop."
         },
         {
+          "id": "unit:ember_archer:reference",
+          "kind": "image",
+          "path": "assets/references/ember-archer.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 3,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:ember_archer:sprite",
+          "_desc": "Canonical creature reference for ember_archer. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:ember_archer:sprite",
           "kind": "image",
           "path": "assets/sprites/ember-archer.png",
@@ -1279,6 +1643,9 @@
           "_dim": "96x96",
           "_frames": 22,
           "_frame_budget": "minimum",
+          "_test_priority": 3,
+          "_test_archetype": "ranged-humanoid",
+          "_test_purpose": "T3 with bow + arrow geometry. Tests that ranged extensions stay inside cell boundaries.",
           "_subject": {
             "name": "Ember Archer",
             "archetype": "humanoid ranged combatant",
@@ -1297,6 +1664,20 @@
           },
           "_desc": "T3 base. Hooded archer, red-orange leathers, recurve bow, burning arrow nocked.",
           "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:ember_archer:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/ember-archer-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 3,
+          "_dim": "192x192",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:ember_archer:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for ember_archer at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ember_archer:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:ember_archer:portrait",
@@ -1372,6 +1753,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:ember_marksman:reference",
+          "kind": "image",
+          "path": "assets/references/ember-marksman.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 3,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:ember_marksman:sprite",
+          "_desc": "Canonical creature reference for ember_marksman. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:ember_marksman:sprite",
           "kind": "image",
           "path": "assets/sprites/ember-marksman.png",
@@ -1381,6 +1773,9 @@
           "_dim": "96x96",
           "_frames": 24,
           "_frame_budget": "minimum",
+          "_test_priority": 4,
+          "_test_archetype": "ranged-humanoid",
+          "_test_purpose": "T3 sibling. Crossbow + bolt cluster; verifies multi-piece weapon detail survives extraction.",
           "_subject": {
             "name": "Ember Marksman",
             "archetype": "upgraded ranged combatant, twin-loaded crossbow specialist",
@@ -1399,6 +1794,20 @@
           },
           "_desc": "T3 upgrade. Elaborate red lamellar, twin-loaded crossbow, two arrows in air on release frame.",
           "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:ember_marksman:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/ember-marksman-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 3,
+          "_dim": "192x192",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:ember_marksman:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for ember_marksman at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ember_marksman:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:ember_marksman:portrait",
@@ -1474,6 +1883,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:cinder_knight:reference",
+          "kind": "image",
+          "path": "assets/references/cinder-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 4,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:cinder_knight:sprite",
+          "_desc": "Canonical creature reference for cinder_knight. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:cinder_knight:sprite",
           "kind": "image",
           "path": "assets/sprites/cinder-knight.png",
@@ -1483,6 +1903,9 @@
           "_dim": "96x96",
           "_frames": 22,
           "_frame_budget": "minimum",
+          "_test_priority": 9,
+          "_test_archetype": "heavy-melee",
+          "_test_purpose": "T4 plate armor + sword. Tests metallic highlights (ash-white) and armor reflections through chroma-key + despill (simple-layout has no WHITE frame to chew them).",
           "_subject": {
             "name": "Cinder Knight",
             "archetype": "mounted heavy melee, warhorse + plate knight",
@@ -1501,6 +1924,20 @@
           },
           "_desc": "T4 base. Mounted knight (warhorse with red barding), heavy plate red-trimmed, long sword. Cinder embers on shoulders.",
           "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:cinder_knight:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/cinder-knight-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 4,
+          "_dim": "256x256",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:cinder_knight:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for cinder_knight at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:cinder_knight:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:cinder_knight:portrait",
@@ -1578,6 +2015,17 @@
           "_desc": "Hoof on ground."
         },
         {
+          "id": "unit:pyre_knight:reference",
+          "kind": "image",
+          "path": "assets/references/pyre-knight.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 4,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:pyre_knight:sprite",
+          "_desc": "Canonical creature reference for pyre_knight. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:pyre_knight:sprite",
           "kind": "image",
           "path": "assets/sprites/pyre-knight.png",
@@ -1587,6 +2035,9 @@
           "_dim": "96x96",
           "_frames": 22,
           "_frame_budget": "minimum",
+          "_test_priority": 10,
+          "_test_archetype": "heavy-melee-fx",
+          "_test_purpose": "T4 sibling with ember-veined armor; warm-palette stress test.",
           "_subject": {
             "name": "Pyre Knight",
             "archetype": "same mounted knight with ember-flame manifestation",
@@ -1605,6 +2056,20 @@
           },
           "_desc": "T4 upgrade. Cinder Knight variant: aura of flame around mount, flaming greatsword, gilded plate.",
           "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:pyre_knight:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/pyre-knight-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 4,
+          "_dim": "256x256",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:pyre_knight:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for pyre_knight at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:pyre_knight:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:pyre_knight:portrait",
@@ -1679,6 +2144,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:emberbinder:reference",
+          "kind": "image",
+          "path": "assets/references/emberbinder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 5,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:emberbinder:sprite",
+          "_desc": "Canonical creature reference for emberbinder. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:emberbinder:sprite",
           "kind": "image",
           "path": "assets/sprites/emberbinder.png",
@@ -1688,6 +2164,9 @@
           "_dim": "96x96",
           "_frames": 26,
           "_frame_budget": "minimum",
+          "_test_priority": 5,
+          "_test_archetype": "magic-caster",
+          "_test_purpose": "T5 caster. Single ember orb, robe drape, faint aura. Verifies magical-signature glow doesn't get despill-eaten.",
           "_subject": {
             "name": "Emberbinder",
             "archetype": "humanoid mage, mid-range caster",
@@ -1706,6 +2185,20 @@
           },
           "_desc": "T5 base. Robed mage, dark crimson robes with gold embroidery, staff topped with glowing ember, rune-circle at feet during cast.",
           "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:emberbinder:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/emberbinder-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 5,
+          "_dim": "192x192",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:emberbinder:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for emberbinder at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:emberbinder:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:emberbinder:portrait",
@@ -1782,6 +2275,17 @@
           "_desc": "Soft robe drag."
         },
         {
+          "id": "unit:fireshaper:reference",
+          "kind": "image",
+          "path": "assets/references/fireshaper.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 5,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:fireshaper:sprite",
+          "_desc": "Canonical creature reference for fireshaper. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:fireshaper:sprite",
           "kind": "image",
           "path": "assets/sprites/fireshaper.png",
@@ -1791,6 +2295,9 @@
           "_dim": "96x96",
           "_frames": 28,
           "_frame_budget": "minimum",
+          "_test_priority": 6,
+          "_test_archetype": "magic-caster-fx",
+          "_test_purpose": "T5 elite caster. THREE orbiting orbs + sigil projection — heaviest FX load. The original ash_hound failure case for the warm-palette extraction bug.",
           "_subject": {
             "name": "Fireshaper",
             "archetype": "upgraded mage with multiple suspended orbs",
@@ -1809,6 +2316,20 @@
           },
           "_desc": "T5 upgrade. Emberbinder variant with three suspended fire orbs orbiting head, elaborate gilded robes, sigils glow in air.",
           "_cell_dim": "96x96"
+        },
+        {
+          "id": "unit:fireshaper:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/fireshaper-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 5,
+          "_dim": "192x192",
+          "_frames": 28,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:fireshaper:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for fireshaper at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:fireshaper:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:fireshaper:portrait",
@@ -1882,6 +2403,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:warden:reference",
+          "kind": "image",
+          "path": "assets/references/warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 6,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:warden:sprite",
+          "_desc": "Canonical creature reference for warden. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:warden:sprite",
           "kind": "image",
           "path": "assets/sprites/warden.png",
@@ -1891,6 +2423,9 @@
           "_dim": "96x96",
           "_frames": 24,
           "_frame_budget": "minimum",
+          "_test_priority": 11,
+          "_test_archetype": "tank",
+          "_test_purpose": "T6 elite. Shield + heavy armor. Tests defensive pose silhouette + shield-rim glow.",
           "_subject": {
             "name": "Warden",
             "archetype": "tall armored guardian, tower-shield wall unit",
@@ -1909,6 +2444,20 @@
           },
           "_desc": "T6 base. Tall armored guardian, ember-veined dark plate, tower shield with faction crest, polearm. Unlimited-retaliation pose: shield raised, eyes glowing.",
           "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:warden:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/warden-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 6,
+          "_dim": "256x256",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:warden:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for warden at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:warden:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:warden:portrait",
@@ -1986,6 +2535,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:warden_captain:reference",
+          "kind": "image",
+          "path": "assets/references/warden-captain.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 6,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:warden_captain:sprite",
+          "_desc": "Canonical creature reference for warden_captain. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:warden_captain:sprite",
           "kind": "image",
           "path": "assets/sprites/warden-captain.png",
@@ -1995,6 +2555,9 @@
           "_dim": "96x96",
           "_frames": 26,
           "_frame_budget": "minimum",
+          "_test_priority": 12,
+          "_test_archetype": "tank-leader",
+          "_test_purpose": "T6 sibling with banner/cape. Largest ground silhouette; tests how the assembler handles wide-cell content.",
           "_subject": {
             "name": "Warden Captain",
             "archetype": "upgraded warden with command insignia",
@@ -2013,6 +2576,20 @@
           },
           "_desc": "T6 upgrade. Warden variant with crown of flame and banner on back, gilt armor accents.",
           "_cell_dim": "128x128"
+        },
+        {
+          "id": "unit:warden_captain:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/warden-captain-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 6,
+          "_dim": "256x256",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:warden_captain:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for warden_captain at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:warden_captain:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:warden_captain:portrait",
@@ -2086,6 +2663,17 @@
           "_sampleRate": 44100
         },
         {
+          "id": "unit:phoenix:reference",
+          "kind": "image",
+          "path": "assets/references/phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 7,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:phoenix:sprite",
+          "_desc": "Canonical creature reference for phoenix. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:phoenix:sprite",
           "kind": "image",
           "path": "assets/sprites/phoenix.png",
@@ -2095,6 +2683,9 @@
           "_dim": "96x96",
           "_frames": 30,
           "_frame_budget": "minimum",
+          "_test_priority": 13,
+          "_test_archetype": "big-flying-warm",
+          "_test_purpose": "T7 winged colossal. Multi-warm-color flames (orange/red/yellow/gold) — the closest current unit to a 'colorful' archetype.",
           "_subject": {
             "name": "Phoenix",
             "archetype": "large flying mythological bird",
@@ -2113,6 +2704,20 @@
           },
           "_desc": "T7 base. Large flame-feathered bird, wingspan filling the frame, red/orange/gold plumage, tail trailing embers.",
           "_cell_dim": "192x144"
+        },
+        {
+          "id": "unit:phoenix:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/phoenix-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 7,
+          "_dim": "384x288",
+          "_frames": 30,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:phoenix:sprite",
+          "_cell_dim": "384x288",
+          "_desc": "Hi-Q master sheet for phoenix at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:phoenix:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:phoenix:portrait",
@@ -2191,6 +2796,17 @@
           "_desc": "Wing flap (replaces footstep for flying unit)."
         },
         {
+          "id": "unit:immortal_phoenix:reference",
+          "kind": "image",
+          "path": "assets/references/immortal-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 7,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:immortal_phoenix:sprite",
+          "_desc": "Canonical creature reference for immortal_phoenix. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
           "id": "unit:immortal_phoenix:sprite",
           "kind": "image",
           "path": "assets/sprites/immortal-phoenix.png",
@@ -2200,6 +2816,9 @@
           "_dim": "96x96",
           "_frames": 32,
           "_frame_budget": "minimum",
+          "_test_priority": 14,
+          "_test_archetype": "big-flying-elite",
+          "_test_purpose": "T7 sibling. Higher saturation + extra flame plumage; final scaling-up test.",
           "_subject": {
             "name": "Immortal Phoenix",
             "archetype": "phoenix with rebirth visual on death",
@@ -2218,6 +2837,20 @@
           },
           "_desc": "T7 upgrade. Phoenix with halo of fire, ember trail, more vibrant plumage, death sequence ends with rebirth visual (ember reignition at frame 24-31).",
           "_cell_dim": "192x144"
+        },
+        {
+          "id": "unit:immortal_phoenix:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/immortal-phoenix-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 7,
+          "_dim": "384x288",
+          "_frames": 32,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:immortal_phoenix:sprite",
+          "_cell_dim": "384x288",
+          "_desc": "Hi-Q master sheet for immortal_phoenix at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:immortal_phoenix:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
           "id": "unit:immortal_phoenix:portrait",
@@ -3292,6 +3925,421 @@
           "_channels": 2,
           "_sampleRate": 44100,
           "_desc": "Looping Emberwild town theme. Warm brass + low strings + soft choir. Tempo ~85 BPM. Must loop seamlessly."
+        },
+        {
+          "id": "unit:prism_scout:reference",
+          "kind": "image",
+          "path": "assets/references/prism-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 1,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:prism_scout:sprite",
+          "_desc": "Canonical creature reference for prism_scout. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:prism_scout:sprite",
+          "kind": "image",
+          "path": "assets/sprites/prism-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 1,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Prism Scout",
+            "archetype": "humanoid light scout with multi-school enchantments — same silhouette as ash_scout, brighter palette",
+            "physique": "slim athletic build, lean muscle, ashen-pale skin",
+            "skin": "ashen grey with warm undertone, faint violet runic tattoos along forearms",
+            "hair_eyes": "dark hair under hood, gold-amber eyes",
+            "wardrobe": "scorched dark leather over coarse tunic, hood pulled low; SECONDARY ACCENTS: azure rune-thread along seams, gold-edged hood lining, a small violet sigil patch over the heart, teal-dyed bracer wraps",
+            "weapons": "short curved falchion with gold-rune-etched blade and faint azure edge-glow",
+            "accessories": "ember pendant (orange) at collar PLUS azure rune-charm on belt PLUS violet sigil pin on hood — the three accent colors form a triangle around the head",
+            "pose_idle": "alert crouch, weight on rear foot, blade lowered along thigh",
+            "pose_attack_contact": "blade swept across at full reach, faint multi-color spark trail (orange + azure + violet) at blade edge (frame 2)",
+            "pose_hit": "shoulder back, free arm raised reflexively",
+            "pose_death": "shoulders forward, knees buckling, blade dropping",
+            "personality": "watchful, tense, low-profile but visibly carrying multi-school marks",
+            "signature_detail": "THREE distinct accent colors visible simultaneously — ember-orange, azure, violet — without any one dominating"
+          },
+          "_desc": "T1 simple-humanoid, multi-color variant of ash_scout. Same silhouette + base palette, with azure/violet/gold secondary accents.",
+          "_cell_dim": "96x96",
+          "_palette": "prismatic",
+          "_test_priority": 15,
+          "_test_archetype": "colorful-simple",
+          "_test_purpose": "Multi-color variant paired with ash_scout. Stresses chroma extraction against a broader hue range (warm + cool + violet) under the GREEN chroma profile."
+        },
+        {
+          "id": "unit:prism_scout:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/prism-scout-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 1,
+          "_dim": "192x192",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:prism_scout:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for prism_scout at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:prism_scout:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:prism_scout:portrait",
+          "kind": "image",
+          "path": "assets/portraits/prism-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:prism_scout:icon",
+          "kind": "image",
+          "path": "assets/icons/units/prism-scout.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of prism_scout, faction crest framing."
+        },
+        {
+          "id": "unit:prism_scout:animset",
+          "kind": "animation",
+          "path": "animations/prism-scout.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:prism_binder:reference",
+          "kind": "image",
+          "path": "assets/references/prism-binder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 5,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:prism_binder:sprite",
+          "_desc": "Canonical creature reference for prism_binder. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:prism_binder:sprite",
+          "kind": "image",
+          "path": "assets/sprites/prism-binder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 5,
+          "_dim": "96x96",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Prism Binder",
+            "archetype": "multi-school mage — three orbs of DIFFERENT colors orbit the staff",
+            "physique": "slim, robed, slightly raised arms",
+            "skin": "ash-pale, faint warm flush on cheeks",
+            "hair_eyes": "dark hair, gold-amber eyes glowing softly",
+            "wardrobe": "layered robes — outer charcoal, inner deep-azure, mantle trimmed in gold, sigils embroidered along the hem in alternating ember-orange and violet thread",
+            "weapons": "ornate staff with THREE suspended orbs orbiting the head: one ember-orange (fire), one azure (frost-magic), one violet (sigil-magic)",
+            "accessories": "three small floating glyphs (one per orb color) hovering near the chest during cast frames",
+            "pose_idle": "standing upright, arms slightly raised, orbs orbiting in a slow triangle",
+            "pose_attack_contact": "arms wide, three orbs converging into a single multi-hued flash (frame 2)",
+            "pose_hit": "orbs scatter briefly, each leaving a colored trail",
+            "pose_death": "orbs fall and dim, robes settling around fallen body — the dimming orbs each keep their color faintly",
+            "personality": "theatrical, scholarly, multi-disciplinary",
+            "signature_detail": "THREE DIFFERENT-COLORED ORBS (orange + azure + violet), always visible, always distinct hues"
+          },
+          "_desc": "T5 magic-caster, multi-color variant of emberbinder. Three orbs in three different chroma — orange/azure/violet — orbit the staff.",
+          "_cell_dim": "96x96",
+          "_palette": "prismatic",
+          "_test_priority": 16,
+          "_test_archetype": "colorful-magic",
+          "_test_purpose": "Multi-color variant paired with emberbinder. Stresses chroma extraction against a broader hue range (warm + cool + violet) under the GREEN chroma profile."
+        },
+        {
+          "id": "unit:prism_binder:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/prism-binder-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 5,
+          "_dim": "192x192",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:prism_binder:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for prism_binder at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:prism_binder:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:prism_binder:portrait",
+          "kind": "image",
+          "path": "assets/portraits/prism-binder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:prism_binder:icon",
+          "kind": "image",
+          "path": "assets/icons/units/prism-binder.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of prism_binder, faction crest framing."
+        },
+        {
+          "id": "unit:prism_binder:animset",
+          "kind": "animation",
+          "path": "animations/prism-binder.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:auroral_hound:reference",
+          "kind": "image",
+          "path": "assets/references/auroral-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 2,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:auroral_hound:sprite",
+          "_desc": "Canonical creature reference for auroral_hound. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:auroral_hound:sprite",
+          "kind": "image",
+          "path": "assets/sprites/auroral-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 2,
+          "_dim": "96x96",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Auroral Hound",
+            "archetype": "wolf-sized predator with aurora-sheen pelt — same silhouette as ash_hound, prismatic fur",
+            "physique": "lean wolf body ~3' at shoulder, ribs visible",
+            "skin": "charcoal fur with PRISMATIC SHEEN — patches of azure, violet, teal, ember-orange visible where light hits ridges along the spine and flanks. Aurora-like, not painted-on solid; treat as iridescent.",
+            "hair_eyes": "short coarse fur, amber-ember glowing eyes with faint violet rim",
+            "wardrobe": "none",
+            "weapons": "fangs and claws, faint multi-color glow along the canine edges",
+            "accessories": "iron collar with ember-rune branded tag; secondary rune-tag in azure",
+            "pose_idle": "low crouch, head turned slightly aside, ears forward, sheen visible along spine",
+            "pose_attack_contact": "mid-leap, jaws open wide, body fully extended, multi-color FX trail in wake (frame 2)",
+            "pose_hit": "head jerked back, body twisting away, sheen briefly disrupted",
+            "pose_death": "forelegs collapsed, body slumping forward, sheen fading from ridge to tail",
+            "personality": "aggressive, pack-instinctive, otherworldly",
+            "signature_detail": "AURORA-SHEEN pelt — at least 4 distinct hues visible along the body simultaneously (azure, violet, teal, ember-orange), not just one accent color"
+          },
+          "_desc": "T2 quadruped, multi-color variant of ash_hound. Charcoal base fur with iridescent aurora sheen (azure + violet + teal + ember-orange).",
+          "_cell_dim": "96x96",
+          "_palette": "prismatic",
+          "_test_priority": 17,
+          "_test_archetype": "colorful-quadruped",
+          "_test_purpose": "Multi-color variant paired with ash_hound. Stresses chroma extraction against a broader hue range (warm + cool + violet) under the GREEN chroma profile."
+        },
+        {
+          "id": "unit:auroral_hound:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/auroral-hound-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 2,
+          "_dim": "192x192",
+          "_frames": 20,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:auroral_hound:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for auroral_hound at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:auroral_hound:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:auroral_hound:portrait",
+          "kind": "image",
+          "path": "assets/portraits/auroral-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:auroral_hound:icon",
+          "kind": "image",
+          "path": "assets/icons/units/auroral-hound.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of auroral_hound, faction crest framing."
+        },
+        {
+          "id": "unit:auroral_hound:animset",
+          "kind": "animation",
+          "path": "animations/auroral-hound.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:cinder_paladin:reference",
+          "kind": "image",
+          "path": "assets/references/cinder-paladin.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 4,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:cinder_paladin:sprite",
+          "_desc": "Canonical creature reference for cinder_paladin. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:cinder_paladin:sprite",
+          "kind": "image",
+          "path": "assets/sprites/cinder-paladin.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 4,
+          "_dim": "128x128",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Cinder Paladin",
+            "archetype": "heavy-armored holy-warrior with multi-school enchantments — half cinder-knight, half templar",
+            "physique": "broad-shouldered, ~6'2\", muscular, plate-clad",
+            "skin": "weathered tan, scar across the chin",
+            "hair_eyes": "close-shaved dark hair, ice-violet eyes",
+            "wardrobe": "FULL PLATE in burnished steel + ember-orange enameled chest sigil + azure rune-etched pauldrons + gold trim along greaves + a violet-dyed undercape trailing behind. Helmet open-face, gold-rimmed.",
+            "weapons": "two-handed greatsword with gold cross-guard, blade edge alternating ember-orange and azure runes; circular shield slung on back with a violet sigil",
+            "accessories": "ash-white prayer-banner attached to pauldron, gold rivets",
+            "pose_idle": "stance wide, sword resting point-down between feet, both hands on pommel",
+            "pose_attack_contact": "two-handed overhead strike at apex of swing, sword trailing multi-color rune-arc (frame 2)",
+            "pose_hit": "shield arm up, body braced, helm jerked aside",
+            "pose_death": "knees buckling forward, sword falling from grip, banner drooping",
+            "personality": "stoic, ceremonial, terrifyingly disciplined",
+            "signature_detail": "FIVE distinct paint colors visible on the armor simultaneously: ember-orange (chest sigil), azure (pauldrons), gold (trim), violet (cape), ash-white (banner)"
+          },
+          "_desc": "T4 heavy-melee, multi-color variant of cinder_knight. Full plate with ember+azure+gold+violet enchantments and ash-white banner.",
+          "_cell_dim": "128x128",
+          "_palette": "prismatic",
+          "_test_priority": 18,
+          "_test_archetype": "colorful-heavy",
+          "_test_purpose": "Multi-color variant paired with cinder_knight. Stresses chroma extraction against a broader hue range (warm + cool + violet) under the GREEN chroma profile."
+        },
+        {
+          "id": "unit:cinder_paladin:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/cinder-paladin-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 4,
+          "_dim": "256x256",
+          "_frames": 22,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:cinder_paladin:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for cinder_paladin at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:cinder_paladin:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:cinder_paladin:portrait",
+          "kind": "image",
+          "path": "assets/portraits/cinder-paladin.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:cinder_paladin:icon",
+          "kind": "image",
+          "path": "assets/icons/units/cinder-paladin.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of cinder_paladin, faction crest framing."
+        },
+        {
+          "id": "unit:cinder_paladin:animset",
+          "kind": "animation",
+          "path": "animations/cinder-paladin.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        },
+        {
+          "id": "unit:chromatic_phoenix:reference",
+          "kind": "image",
+          "path": "assets/references/chromatic-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 7,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:chromatic_phoenix:sprite",
+          "_desc": "Canonical creature reference for chromatic_phoenix. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:chromatic_phoenix:sprite",
+          "kind": "image",
+          "path": "assets/sprites/chromatic-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 7,
+          "_dim": "192x144",
+          "_frames": 30,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Chromatic Phoenix",
+            "archetype": "phoenix variant whose plumage cycles through the full visible spectrum — same silhouette as phoenix, rainbow feathers",
+            "physique": "eagle-sized to phoenix-scale, ~10' wingspan",
+            "skin": "feathered, glowing inner core",
+            "hair_eyes": "crest of multi-colored feathers, gold eyes",
+            "wardrobe": "FEATHER LAYERS arranged in spectrum order from inner to outer: ember-orange core → gold-amber mid → ember-yellow → teal accent feathers near wing-edge → azure tail feathers → violet crest. The bird IS the rainbow.",
+            "weapons": "talons, beak, flame breath (multi-hued)",
+            "accessories": "trailing magical motes in each feather color drift behind in flight",
+            "pose_idle": "wings half-spread, hovering, full spectrum visible",
+            "pose_attack_contact": "talons forward, wings sweeping back, body torquing into the strike, multi-color flame-burst beneath (frame 2)",
+            "pose_hit": "wing furled, body twisting, feathers fanning out in a startled spray of all colors",
+            "pose_death": "wings collapsing, body falling forward, colors dimming uniformly until only the ember-orange core remains visible",
+            "personality": "imperial, ancient, multi-school elemental",
+            "signature_detail": "AT LEAST SIX DISTINCT FEATHER COLORS visible simultaneously across the wings and tail (ember-orange, gold, ember-yellow, teal, azure, violet) — every primary color from the prismatic palette is represented"
+          },
+          "_desc": "T7 big-flying-elite, multi-color variant of phoenix. Full visible spectrum across the plumage — every primary prismatic palette color visible at once.",
+          "_cell_dim": "192x144",
+          "_palette": "prismatic",
+          "_test_priority": 19,
+          "_test_archetype": "colorful-big-flying",
+          "_test_purpose": "Multi-color variant paired with phoenix. Stresses chroma extraction against a broader hue range (warm + cool + violet) under the GREEN chroma profile."
+        },
+        {
+          "id": "unit:chromatic_phoenix:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/chromatic-phoenix-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 7,
+          "_dim": "384x288",
+          "_frames": 30,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:chromatic_phoenix:sprite",
+          "_cell_dim": "384x288",
+          "_desc": "Hi-Q master sheet for chromatic_phoenix at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:chromatic_phoenix:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:chromatic_phoenix:portrait",
+          "kind": "image",
+          "path": "assets/portraits/chromatic-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:chromatic_phoenix:icon",
+          "kind": "image",
+          "path": "assets/icons/units/chromatic-phoenix.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of chromatic_phoenix, faction crest framing."
+        },
+        {
+          "id": "unit:chromatic_phoenix:animset",
+          "kind": "animation",
+          "path": "animations/chromatic-phoenix.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
         }
       ]
     },
@@ -3301,7 +4349,8 @@
       "pathScheme": "pack-relative",
       "_summary": "Shared base pack: terrain tiles, map objects, UI chrome, system music, UI SFX, ambient loops.",
       "_defaults": {
-        "_palette": "neutral"
+        "_palette": "neutral",
+        "_chroma": "green"
       },
       "assets": [
         {
@@ -4064,6 +5113,196 @@
           "_channels": 2,
           "_sampleRate": 44100,
           "_desc": "Sparse bird calls layer for forest/grass tiles."
+        }
+      ]
+    },
+    {
+      "packId": "verdant_faction",
+      "schemaVersion": 1,
+      "pathScheme": "pack-relative",
+      "_summary": "Forest / verdant test faction. Single unit (verdant_warden) used to verify the MAGENTA chroma profile end-to-end (chroma=magenta, boundary=yellow, middle=light-magenta, outer=blue).",
+      "_defaults": {
+        "_palette": "verdant",
+        "_faction_name": "Verdant Grove",
+        "_chroma": "magenta"
+      },
+      "assets": [
+        {
+          "id": "unit:verdant_warden:reference",
+          "kind": "image",
+          "path": "assets/references/verdant-warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 6,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:verdant_warden:sprite",
+          "_desc": "Canonical creature reference for verdant_warden. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:verdant_warden:sprite",
+          "kind": "image",
+          "path": "assets/sprites/verdant-warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 6,
+          "_dim": "128x128",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Verdant Warden",
+            "archetype": "heavy-armored grove-guardian, wood-and-living-bark plate",
+            "physique": "broad, ~6'4\", carved-stone shoulders under bark armor",
+            "skin": "weathered ashen with leaf-green tendrils visible at wrist and neck",
+            "hair_eyes": "moss-grey braided hair, deep-emerald eyes",
+            "wardrobe": "BARK-PLATE armor in bark-brown with leaf-green inlays along the joints, gold-amber clasp at the throat, off-white linen surcoat trailing past the knees with embroidered leaf motifs",
+            "weapons": "two-handed wooden warhammer with iron core; head wrapped in living leaves",
+            "accessories": "small wreath of leaves around the brow, moss-grey cape",
+            "pose_idle": "stance wide, hammer resting head-down at the side",
+            "pose_attack_contact": "hammer mid-arc, smashing downward, leaf-fragments spraying outward (frame 2)",
+            "pose_hit": "shield arm up, body braced, leaves scattering",
+            "pose_death": "knees buckling, hammer falling, body returning to the soil",
+            "personality": "stoic, patient, deeply rooted in the grove",
+            "signature_detail": "LIVING BARK armor — leaf-green tendrils visibly grow along the seams, animated subtly. No fire, no ember; this is the absence-of-fire counterpoint to Emberwild."
+          },
+          "_desc": "T6 forest tank. Single test unit verifying the MAGENTA chroma profile against a forest palette (forest-green / bark-brown / moss-grey / leaf-green / gold-amber).",
+          "_cell_dim": "128x128",
+          "_test_priority": 20,
+          "_test_archetype": "forest-tank",
+          "_test_purpose": "Tests MAGENTA chroma profile end-to-end. Forest palette deliberately has zero magenta/pink, zero saturated yellow that could conflict with the boundary, and zero pure-blue that could conflict with the OUTER."
+        },
+        {
+          "id": "unit:verdant_warden:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/verdant-warden-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 6,
+          "_dim": "256x256",
+          "_frames": 24,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:verdant_warden:sprite",
+          "_cell_dim": "256x256",
+          "_desc": "Hi-Q master sheet for verdant_warden at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:verdant_warden:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:verdant_warden:portrait",
+          "kind": "image",
+          "path": "assets/portraits/verdant-warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:verdant_warden:icon",
+          "kind": "image",
+          "path": "assets/icons/units/verdant-warden.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of verdant_warden, faction crest framing."
+        },
+        {
+          "id": "unit:verdant_warden:animset",
+          "kind": "animation",
+          "path": "animations/verdant-warden.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
+        }
+      ]
+    },
+    {
+      "packId": "frostbound_faction",
+      "schemaVersion": 1,
+      "pathScheme": "pack-relative",
+      "_summary": "Ice / frost test faction. Single unit (frost_revenant) used to verify the BLUE chroma profile (chroma=blue, boundary=yellow, middle=light-blue, outer=deep-purple #800080).",
+      "_defaults": {
+        "_palette": "frostbound",
+        "_faction_name": "Frostbound",
+        "_chroma": "blue"
+      },
+      "assets": [
+        {
+          "id": "unit:frost_revenant:reference",
+          "kind": "image",
+          "path": "assets/references/frost-revenant.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-reference",
+          "_tier": 5,
+          "_dim": "1024x1024",
+          "_subject_ref": "unit:frost_revenant:sprite",
+          "_desc": "Canonical creature reference for frost_revenant. Generated FIRST; reused as identity source for :sprite (seed-template), :portrait, and :icon. Full-body, clean neutral pose, transparent alpha."
+        },
+        {
+          "id": "unit:frost_revenant:sprite",
+          "kind": "image",
+          "path": "assets/sprites/frost-revenant.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite",
+          "_tier": 5,
+          "_dim": "96x96",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject": {
+            "name": "Frost Revenant",
+            "archetype": "ghostly ice mage — translucent robed figure radiating cold light",
+            "physique": "tall, gaunt, robed; faint translucency at the edges of the robe (background partially visible through the silhouette in idle frames only)",
+            "skin": "ice-pale, faintly blue undertone, frost crystals on cheekbones",
+            "hair_eyes": "long white-silver hair drifting as if underwater, ice-violet glowing eyes",
+            "wardrobe": "layered robes — outer ice-white with frost-crystal trim, inner deep-blue, mantle of pale-blue gauze, silver belt with frost-cyan sigil clasp",
+            "weapons": "frost-rimed staff topped with a single suspended ice shard (ice-violet glow)",
+            "accessories": "halo of small floating frost crystals around the head, breath-mist trailing from mouth",
+            "pose_idle": "floating slightly off ground (no contact shadow at feet), staff held vertical",
+            "pose_attack_contact": "staff thrust forward, ice-shard shattering outward in a cone of frost (frame 2)",
+            "pose_hit": "robe whipping back, body bending away, frost crystals scattering",
+            "pose_death": "body collapsing inward, dissolving into a small pile of frost-cyan crystals on the ground",
+            "personality": "cold, ancient, sorrowful",
+            "signature_detail": "ICE-VIOLET EYE-GLOW (the only warm-leaning color on the entire unit) + breath-mist trail + frost crystal halo. Otherwise purely cool spectrum."
+          },
+          "_desc": "T5 ice caster. Single test unit verifying the BLUE chroma profile (with the new deep-purple OUTER #800080) against an ice palette. Eye-glow ice-violet is the closest character color to OUTER deep-purple (~120 RGB margin).",
+          "_cell_dim": "96x96",
+          "_test_priority": 21,
+          "_test_archetype": "ice-caster",
+          "_test_purpose": "Tests BLUE chroma profile with the new deep-purple #800080 OUTER. Ice palette is the case where the pre-2026-05-22 cyan OUTER would have chewed cyan accents — this unit verifies the fix."
+        },
+        {
+          "id": "unit:frost_revenant:sprite:hiq",
+          "kind": "image",
+          "path": "assets/sprites/frost-revenant-hiq.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "creature-sprite-hiq",
+          "_tier": 5,
+          "_dim": "192x192",
+          "_frames": 26,
+          "_frame_budget": "minimum",
+          "_subject_ref": "unit:frost_revenant:sprite",
+          "_cell_dim": "192x192",
+          "_desc": "Hi-Q master sheet for frost_revenant at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:frost_revenant:sprite is a magick-downscale of this file."
+        },
+        {
+          "id": "unit:frost_revenant:portrait",
+          "kind": "image",
+          "path": "assets/portraits/frost-revenant.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-portrait",
+          "_dim": "256x256"
+        },
+        {
+          "id": "unit:frost_revenant:icon",
+          "kind": "image",
+          "path": "assets/icons/units/frost-revenant.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "unit-icon",
+          "_dim": "64x64",
+          "_desc": "Stylised silhouette of frost_revenant, faction crest framing."
+        },
+        {
+          "id": "unit:frost_revenant:animset",
+          "kind": "animation",
+          "path": "animations/frost-revenant.anim.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "_role": "anim-metadata",
+          "_template": "animation_template"
         }
       ]
     }

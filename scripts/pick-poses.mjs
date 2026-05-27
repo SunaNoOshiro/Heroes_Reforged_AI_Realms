@@ -579,10 +579,16 @@ async function main() {
     cellMode,
   });
 
-  // Cross-strip shared height scale: the tallest pose across BOTH strips
-  // (typically a rearing combat pose in B) reaches 92% of cell height;
-  // every other pose scales by the same factor, preserving relative
-  // proportions. Width overflow is handled per-cell in writeCellPng.
+  // Cross-strip shared height scale: the MEDIAN pose height across both
+  // strips reaches 92% of cell height; shorter poses (e.g. death-lying)
+  // scale proportionally smaller, taller poses get per-cell shrink-fit
+  // in writeCellPng. Median (not max) so a single broken cell with a
+  // bbox.h spanning the entire strip (contour-detection failure — stray
+  // pixels at the strip's top/bottom extending the bbox vertically)
+  // cannot poison the scale anchor for every other cell. Fireshaper
+  // 2026-05-20: one such broken cell with h=724 (full strip) made every
+  // other pose scale to ~12% — produced 35px-tall standing wizards in a
+  // 96px cell. Median + 2× outlier filter blocks that class entirely.
   const allValidWinners = [...resultsA, ...resultsB]
     .map((r) => r.winner)
     .filter((w) => w && w.bucket);
@@ -590,8 +596,27 @@ async function main() {
     throw new Error("no valid winners across both strip groups — every band came up empty");
   }
   const sharedTargetH = Math.max(1, Math.floor(cellH * 0.92));
-  const maxBboxH = Math.max(...allValidWinners.map((w) => w.bucket.bbox.h));
-  const sharedScale = sharedTargetH / maxBboxH;
+  const sortedAll = allValidWinners.map((w) => w.bucket.bbox.h).sort((a, b) => a - b);
+  const medianAll = sortedAll[Math.floor(sortedAll.length / 2)];
+  // Outlier filter: bbox.h > 2× median is almost certainly a contour-
+  // detection failure (genuine pose variance maxes out around 4×
+  // standing-vs-lying). Such cells are still rendered (writeCellPng
+  // below) — only their bbox is excluded from the scale-anchor pool.
+  const anchorPool = allValidWinners.filter((w) => w.bucket.bbox.h <= medianAll * 2);
+  const excludedOutliers = allValidWinners.length - anchorPool.length;
+  const anchorHeights = anchorPool.map((w) => w.bucket.bbox.h).sort((a, b) => a - b);
+  const anchorMedianH = anchorHeights[Math.floor(anchorHeights.length / 2)] || 1;
+  const sharedScale = sharedTargetH / anchorMedianH;
+  if (excludedOutliers > 0) {
+    // stdout (matches the per-cell width-fit [INFO] below at line ~617).
+    // assets.mjs forwards pick-poses stdout but drops stderr on success
+    // — a stderr write here gets eaten silently when invoked via the
+    // assembler.
+    process.stdout.write(
+      `[INFO] pick-poses excluded ${excludedOutliers} winner(s) with bbox.h > 2× median (${medianAll}) ` +
+      `from the scale-anchor pool — they're still rendered (per-cell shrink-fit) but did not influence sharedScale\n`,
+    );
+  }
 
   if (flags["cells-out"]) {
     await mkdir(flags["cells-out"], { recursive: true });

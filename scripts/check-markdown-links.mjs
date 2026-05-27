@@ -48,8 +48,15 @@ function isForwardLookingDoc(filePath) {
   // upstream backlog/spec inputs and are no longer maintained. Their links
   // are frozen historical references; skipping keeps the link checker
   // focused on docs that describe current state.
+  //
+  // .tmp/ is the conventional scratch directory (untracked in git, used
+  // for per-session handoff notes, asset-gen working dirs, debug bundles).
+  // Link breakage in .tmp/ is operationally noise — these files are
+  // ephemeral, often supersede each other, and aren't part of the
+  // canonical documentation surface.
   return relative.startsWith("docs/archive/implementation-plans/")
-    || relative.startsWith("docs/archive/readiness-audit/");
+    || relative.startsWith("docs/archive/readiness-audit/")
+    || relative.startsWith(".tmp/");
 }
 
 export async function collectBrokenLinks() {

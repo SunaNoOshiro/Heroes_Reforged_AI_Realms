@@ -2,73 +2,94 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { repoRoot, pathExists, repoRelative } from "./lib/repo-utils.mjs";
+import { repoRoot, pathExists, repoRelative, dateTimeStamp } from "./lib/repo-utils.mjs";
 
-// Each cell shows THREE visibly nested colored rectangles + WHITE
-// top/bottom bands. From outside-in:
+// SIMPLE LAYOUT — CHROMA-TINTED FRAME VARIANT (2026-05-23 v4). The
+// strip is a solid chroma rectangle with a thin chroma-TINTED frame
+// drawn around each cell's safe zone. The frame is in a near-chroma
+// color (e.g., #00E500 on green chroma #00FF00 — max RGB delta 26)
+// that fully keys out at the default `--transparent-threshold 12`
+// (despill widens the kill zone), so character pixels are untouched
+// AND the frame leaves no residue. The assembler still slices at
+// known x-coords; the AI now has an EXPLICIT safe-zone boundary per
+// cell so action poses stop overflowing into the neighbour cell.
 //
-//   1. WHITE (top + bottom bands)  — hard boundary; any character pixel
-//                                    here is a LOUD fail. NOT flattened.
-//   2. OUTER box (per-profile)     — "recovery zone". Character should
-//                                    NOT be here; if it bleeds in, the
-//                                    pick-poses bleed detector logs the
-//                                    overflow but still crops to INNER.
-//                                    Color is profile-specific and
-//                                    distinct from chroma so the model
-//                                    reads it as a "stop" boundary.
-//   3. MIDDLE box (lighter chroma) — "safezone". Weapons, cloak,
-//                                    extended limbs, FX, etc. ARE
-//                                    allowed here. Chroma-key removes
-//                                    anything in this band cleanly
-//                                    after the 30 % fuzz flatten.
-//   4. INNER box (chroma)          — character body MUST fit here.
-//                                    Drawn in pure chroma so chroma-key
-//                                    removes the box behind the
-//                                    composited creature directly — no
-//                                    inner-box flatten pass needed.
+// Post-process: SINGLE chroma-key step, identical to the reference-
+// image pipeline. No flatten, no divider cleanup.
 //
-// OUTER color is per-profile, picked so it does NOT overlap each
-// profile's expected creature palette (so a 30 % fuzz flatten on
-// pixels NEAR OUTER color doesn't chew character pixels that bled
-// into the recovery zone):
-//   - green profile  (warm: orange/red/brown/charcoal/gold/ash)
-//                    → OUTER = red #ff0000. Warm palettes do contain
-//                      red shades (e.g. pyre-red #B82800), but those
-//                      are >80 RGB units from pure red — outside the
-//                      30 % fuzz radius of ~76 units. Bleed clipping
-//                      is intentional anyway (recovery zone).
-//   - magenta profile (green/forest/verdant)
-//                    → OUTER = blue #0000ff. Forest palettes have ~0
-//                      pure blue, so safe.
-//   - blue profile   (magenta/pink + ice fallback)
-//                    → OUTER = cyan #00ffff. Magenta-pink palettes
-//                      have ~0 cyan. Ice palettes have cyan, but the
-//                      OUTER zone is meant to be EMPTY of character
-//                      pixels — anything that bleeds in there is
-//                      lost on purpose.
+// History (failure modes that drove the v4 design):
+//   - Magenta divider (v1): required a `-fuzz X% -opaque magenta`
+//     flatten before chroma-key. At 50% fuzz, ember-orange was only
+//     12 RGB away from being eaten; at 70% fuzz the flatten ate
+//     the wolf body. Failure mode: charcoal sits 300 RGB from
+//     magenta, inside the 309 RGB radius at 70% fuzz.
+//   - Transparent gap (v2): doesn't survive image_gen. The model
+//     interpreted the 2-px alpha=0 input as a checker-preview
+//     pattern and painted opaque light-gray pixels into the gap
+//     area — "fake transparency" that chroma-key cannot remove.
+//   - No divider (v3): solid chroma background. AI sees no visible
+//     boundaries. Cell separation relied on the 3 reference
+//     composites alone, and the AI rendered wide action poses
+//     (mid-leap combat, full stride) that crossed the conceptual
+//     cell boundary at x=362 / 724. The per-cell horizontal trim
+//     in the assembler can't recover when the silhouette spans two
+//     slices. Failure mode: ash_hound 2026-05-23 run produced
+//     leaping wolf paws clipped at adjacent-cell edges; idle wolves'
+//     snouts touched the right edge of cell 5.
+//   - Chroma-tinted frame (this version, v4): solid chroma fill
+//     plus a thin (4-px stroke) rectangle outline around each
+//     cell's safe zone, drawn in a frame color that lives inside
+//     the chroma-key kill zone. Visible to the AI as a clear "stay
+//     inside this box" cue, invisible after chroma-key. Inner safe
+//     zone reduced from 308×308 to 272×272 (~75 % cell width) so
+//     the implied pose footprint leaves margin for limb extension.
 //
-// All three zones are PORTRAIT rectangles (taller than wide), nested
-// with 40 px padding on every side. Sizes:
-//   OUTER  362 × 564 at (0,  80)   full content area
-//   MIDDLE 282 × 484 at (40, 120)
-//   INNER  202 × 404 at (80, 160)
-//
-// Post-process needs THREE flatten passes before chroma-key removal:
-// BOUNDARY → chroma, MIDDLE → chroma, OUTER → chroma; then chroma-key
-// removes chroma (the INNER box is already chroma — no flatten pass
-// needed for it). WHITE bands stay in place as a non-keyable boundary
-// marker for violation detection.
-//
-// MIDDLE shade is ≈ 30 % white + 70 % chroma per planning doc.
+// Historical note: the pre-2026-05-22 template carried a WHITE
+// frame + 3 nested rectangles per cell and needed 4 flatten passes.
+// `outer` / `middle` / `boundary` keys are retained in
+// CHROMA_PROFILES as historical-decision documentation; they are no
+// longer read by the drawing code.
 const CHROMA_PROFILES = {
   green: {
     chroma: "#00ff00",
+    // v4 FRAME color. Drawn as a thin (CELL_FRAME_THICKNESS-px) outline
+    // around each cell's safe zone. Color must lie inside the chroma-key
+    // kill zone so it removes cleanly along with the chroma background.
+    // Verified: #00e500 (max delta 26 from chroma) keys to 100 %
+    // transparent at --transparent-threshold 12 with --despill (the
+    // despill helper widens the effective kill radius). #00d000 (delta
+    // 47) leaks 21 % partial transparency — too aggressive. Pick the
+    // largest near-chroma delta that still keys cleanly, so the AI gets
+    // maximum boundary contrast without leaving residue.
+    frame: "#00e500",
     boundary: "#ff00ff",
     middle: "#4dff4d",
-    outer: "#ff0000",
+    // OUTER = dark cyan #008080 (NOT a red shade). Any warm-spectrum
+    // OUTER (red, crimson, orange) sits within ~80 RGB of Emberwild's
+    // pyre-red #B82800 / ember-orange #F25C29 / gold #D9A441 — right
+    // at the 30 % fuzz radius (~76.5), so the OUTER → CHROMA flatten
+    // chews warm character pixels (fire veins, gold trim, deep-red
+    // armor edges) along with the OUTER box. Verified failure mode:
+    // ash_hound 2026-05-22 run produced pale streaks where pyre-red
+    // ember veins should have been.
+    //
+    // Dark cyan margins against the warm-palette + charcoal base:
+    //   pyre-red       #B82800 → 241 RGB ✓
+    //   ember-orange   #F25C29 → 260 RGB ✓
+    //   ember-yellow   #FFB347 → 317 RGB ✓
+    //   gold           #D9A441 → 178 RGB ✓
+    //   ash-white      #E8E0D5 → 265 RGB ✓
+    //   charcoal       #2A2A30 → 125 RGB ✓
+    // All comfortably above 76. Picked over pure cyan #00ffff (the
+    // blue profile's OUTER) so the green and blue profiles stay
+    // visually distinct.
+    outer: "#008080",
   },
   magenta: {
     chroma: "#ff00ff",
+    // v4 FRAME (see green profile for rationale). #e500e5 is delta-26
+    // from #ff00ff on both R and B channels — same kill-zone math.
+    frame: "#e500e5",
     // BOUNDARY=yellow (NOT green): at 50 % fuzz, a green boundary
     // would catch forest creatures' bright leaf-greens (~109 RGB
     // distance from #00ff00, inside the 127.5 fuzz radius) and chew
@@ -80,88 +101,118 @@ const CHROMA_PROFILES = {
   },
   blue: {
     chroma: "#0000ff",
+    // v4 FRAME (see green profile for rationale). #0000e5 is delta-26
+    // on the B channel — same kill-zone math.
+    frame: "#0000e5",
     boundary: "#ffff00",
     middle: "#4d4dff",
-    outer: "#00ffff",
+    // OUTER = deep purple #800080 (NOT cyan). Pure cyan #00ffff sits at
+    // 0 RGB distance from ice palettes' cyan accents (eye-glow, magical
+    // signatures, frost particles), which would be eaten by the 30 %
+    // OUTER → CHROMA flatten — same class of bug as the green profile's
+    // pure-red OUTER chewing pyre-red fire details. Deep purple is far
+    // from BOTH the magenta-pink target palette (its chroma) AND any
+    // future ice/cyan palette.
+    //
+    // Deep purple margins:
+    //   pale-blue ice  #b0e0e6 → ≈311 RGB ✓
+    //   pure cyan       #00ffff → ≈295 RGB ✓
+    //   steel-blue     #4682b4 → ≈220 RGB ✓
+    //   hot-pink       #ff69b4 → ≈207 RGB ✓ (still safe for magenta target)
+    //   fuchsia        #ff00ff → ≈128 RGB ✓ (above 76.5 radius; fuchsia
+    //                                       is rare in actual character
+    //                                       art since the chroma IS blue
+    //                                       — fuchsia accents would clash)
+    outer: "#800080",
   },
 };
 
-const WHITE = "#ffffff";
-
 const MIN_SAFEZONE_ALPHA_FRACTION = 0.08;
 
-// Layout of one cell (362×724 wide × tall). THREE colored SQUARE
-// zones (height = width) nested with consistent 30 px padding +
-// WHITE frame on ALL four sides. Each zone is a true square standalone
-// "box" with visible WHITE / outer-color space around it on every side.
+// Per-strip layout: solid chroma rectangle with a chroma-tinted
+// frame around each cell's safe zone (v4, 2026-05-23). Cells exist
+// as conceptual positions at x = i*cellW. Character composited at
+// 272×272 (~75 % of cell area) centered in each cell. Templates are
+// uniform across all unit types (humanoid, quadruped, colossal);
+// only the per-profile chroma + frame colors differ.
+const CELL_W = 362;
+const STRIP_H = 362;
+// CHROMA-TINTED FRAME LAYOUT (2026-05-23 v4). The strip is a single
+// solid chroma rectangle (e.g., 1086×362 for cells=3) with thin
+// (CELL_FRAME_THICKNESS-px stroke) chroma-tinted rectangle outlines
+// drawn around each cell's safe zone. The frame color sits inside
+// the chroma-key kill zone (delta ~26 from chroma) so it removes
+// cleanly. The assembler slices at x = i*cellW; the AI now has
+// EXPLICIT visible boundaries per cell.
 //
-//   - WHITE FRAME      top 201, bottom 201, sides 20 (per cell)
-//                      hard boundary; any non-white pixel here is a
-//                      LOUD fail
-//   - OUTER square     x ∈ [20, 342),
-//                      y ∈ [201, 523)     322×322  recovery zone
-//                                                  (per-profile color)
-//   - MIDDLE square    x ∈ [50, 312),
-//                      y ∈ [231, 493)     262×262  safezone
-//                                                  (lighter chroma)
-//   - INNER square     x ∈ [80, 282),
-//                      y ∈ [261, 463)     202×202  character footprint
-//                                                  (pure chroma)
+//   cell 0:  x =    0..362  frame outline at (innerX, innerY)..(innerX+innerW, innerY+innerH)
+//   cell 1:  x =  362..724  frame outline at (362+innerX, innerY)..(362+innerX+innerW, innerY+innerH)
+//   cell 2:  x =  724..1086 frame outline at (724+innerX, innerY)..(724+innerX+innerW, innerY+innerH)
 //
-// All three zones are centered both horizontally and vertically inside
-// the cell, padding is uniform 30 px on every side between consecutive
-// zones. The vertical WHITE bands are large (~201 px) because the cell
-// is taller than the OUTER square is wide.
+// Reference creature is composited centered in each cell at 272×272
+// inside the framed safe zone. Margin around the frame: 45 px on
+// each side (top, bottom, left, right of cell).
 //
-// Templates are uniform across all unit types (humanoid, quadruped,
-// colossal); only the per-profile colors differ.
+// LAYOUT is built dynamically per --cells. Default cells=3 → 1086×362.
+const CELL_FRAME_THICKNESS = 4;
+// Fraction of the outer safe zone the inner pose-target frame fills.
+// Drives both the visible inner-frame outline AND the reference-paste
+// size — they share this constant so the AI sees one coherent fill
+// target. Tuned for visual contrast against the outer frame: at 0.85
+// the inner frame sits ~20 px inside the outer 272×272 box on each
+// side, clearly distinct at thumbnail scale. The assembler's
+// DEFAULT_CELL_FILL (0.92, scripts/assets.mjs cmdAssembleGroups) is
+// intentionally a bit higher; the corrective up-scale (~+8 %) the
+// per-cell normalizer applies stays gentle enough to preserve detail.
+const POSE_TARGET_FILL = 0.85;
 const LAYOUT = {
-  cellW: 362,
-  stripW: 2172,
-  stripH: 724,
-  cells: 6,
-  whiteBandH: 201,
-  whiteSideW: 20,
-  // OUTER square: inset 20 px horiz, 201 px vert from cell edges.
-  outerX: 20,
-  outerY: 201,
-  outerW: 322,
-  outerH: 322,
-  // MIDDLE square: inset 30 px on every side from OUTER.
-  middleX: 50,
-  middleY: 231,
-  middleW: 262,
-  middleH: 262,
-  // INNER square (character footprint): inset 30 px on every side from MIDDLE.
-  innerW: 202,
-  innerH: 202,
-  innerX: 80,
-  innerY: 261,
+  cellW: CELL_W,
+  stripW: CELL_W * 3,
+  stripH: STRIP_H,
+  cells: 3,
+  // Reference creature placement: 272×272 centered in the 362×362 cell.
+  // Frame outline is drawn at the same (innerX, innerY)..(+innerW, +innerH)
+  // box so it tightly hugs the reference safe zone.
+  innerW: 272,
+  innerH: 272,
+  innerX: 45,
+  innerY: 45,
 };
 
-// Uniform inner-box fit AND uniform gravity: every body type uses the
-// same 202×202 square. Reference is centered inside it (both
-// horizontally and vertically).
+// Uniform inner-box fit AND uniform gravity. Every body type uses the
+// same square, sized to the INNER pose-target frame (LAYOUT.innerW ×
+// POSE_TARGET_FILL) so the pasted reference visually aligns with the
+// "fill THIS box" cue the AI sees. Without this, the reference sat at
+// the outer 272×272 frame while the prompt told the AI to fill the
+// inner ~250×250 frame — mixed message that drove the model toward
+// outer-frame-sized poses regardless of the inner-frame instruction.
+const REFERENCE_FIT_PX = Math.max(1, Math.floor(272 * POSE_TARGET_FILL));
+const REFERENCE_FIT = `${REFERENCE_FIT_PX}x${REFERENCE_FIT_PX}`;
 const TYPE_DEFAULTS = {
-  humanoid: { fit: "202x202", gravity: "center" },
-  quadruped: { fit: "202x202", gravity: "center" },
-  colossal: { fit: "202x202", gravity: "center" },
+  humanoid: { fit: REFERENCE_FIT, gravity: "center" },
+  quadruped: { fit: REFERENCE_FIT, gravity: "center" },
+  colossal: { fit: REFERENCE_FIT, gravity: "center" },
 };
 
 function usage(code = 2) {
   const text = [
-    "Usage: seed-sprite-template --reference=<png> [--type=humanoid|quadruped|colossal] [--chroma=green|magenta|blue] [--out-dir=<dir>]",
+    "Usage: seed-sprite-template --reference=<png> [--type=humanoid|quadruped|colossal] [--chroma=green|magenta|blue] [--cells=N] [--out-dir=<dir>]",
     "",
-    "Builds a seeded 2172x724 sprite-strip template ENTIRELY from constants",
-    "(LAYOUT + CHROMA_PROFILES + TYPE_DEFAULTS). The output shows THREE nested",
-    "SQUARES (height = width) per cell plus a WHITE frame on all four sides:",
-    "  - WHITE frame (top, bottom, sides)  hard boundary",
-    "  - OUTER square (per-profile color)  recovery zone (soft fail)",
-    "  - MIDDLE square (lighter chroma)    safezone (weapons/extras OK)",
-    "  - INNER square (chroma)             character footprint (must fit here)",
-    "All three zones are squares (322 / 262 / 202 px on a side), nested with",
-    "30 px padding on every side. The scaled reference creature is composited",
-    "on top of the chroma-colored inner square.",
+    "Builds a seeded sprite-strip template ENTIRELY from constants",
+    "(LAYOUT + CHROMA_PROFILES + TYPE_DEFAULTS). Width scales with --cells.",
+    "Default cells=3 → 1086x362 strip (one strip per animation phase in",
+    "the v2 4-group / 3-poses-per-call pipeline).",
+    "",
+    "Chroma-tinted frame layout (2026-05-23 v4): solid chroma strip",
+    "(1086x362 for --cells=3) with a thin (4-px) chroma-tinted",
+    "rectangle outline drawn around each cell's 272x272 safe zone.",
+    "The frame color sits inside the chroma-key kill zone so it",
+    "removes cleanly along with the chroma background. Reference",
+    "creature is composited centered in each cell at 272x272 (~75 %);",
+    "the visible frames give the AI an explicit 'stay inside this box'",
+    "cue. Post-process is a SINGLE chroma-key step (no flatten) —",
+    "pipeline matches the reference image exactly. The character can",
+    "use any palette color except the chroma color itself.",
     "",
     "No source PNG is read by default — pre-built creature-strip-template-*.png",
     "files have been removed in favor of dynamic generation. The --template",
@@ -171,12 +222,13 @@ function usage(code = 2) {
     "  --reference=<png>         Existing generated creature reference image.",
     "  --type=<type>             Body fit type. Default: humanoid.",
     "  --chroma=<name>           Template chroma profile. Default: green.",
+    "  --cells=<N>               Cells per strip. Default: 3.",
     "  --out-dir=<dir>           Output scratch dir. Default: .tmp/seeded-sprite-templates/<reference>-<timestamp>.",
     "  --template=<png>          Optional custom base template (skips dynamic build).",
-    "  --fit=<WxH>               Inner-square size (WxH). Must fit inside the 262x262",
-    "                            MIDDLE square. Default: 202x202 square.",
+    "  --fit=<WxH>               Reference inner size (WxH). Must fit inside the 272x272",
+    "                            inner area. Default: 272x272.",
     "  --gravity=<gravity>       ImageMagick gravity for the reference paste INSIDE the",
-    "                            inner box. Default: center (both H and V centered).",
+    "                            inner area. Default: center (both H and V centered).",
     "                            Override to south for ground-anchored variants if needed.",
     "  --reference-key=auto|none|#rrggbb",
     "                            Background removal for the reference. Default: auto.",
@@ -342,57 +394,76 @@ function parseFit(fit) {
   return { w: Number(match[1]), h: Number(match[2]) };
 }
 
-// Position the inner box inside the MIDDLE box for a given gravity.
-// south  → bottom-anchored inside MIDDLE
-// center → vertically + horizontally centered inside MIDDLE
-// north  → top-anchored inside MIDDLE
-// All gravities horizontally center the inner box inside MIDDLE;
-// gravity only affects vertical placement.
+// Position the reference creature inside one cell for a given gravity.
+// south  → bottom-anchored inside the cell
+// center → vertically + horizontally centered (default)
+// north  → top-anchored inside the cell
+// Horizontal placement is always centered; gravity only affects vertical.
 function computeInner(innerW, innerH, gravity) {
-  const x = LAYOUT.middleX + Math.floor((LAYOUT.middleW - innerW) / 2);
+  // Reference creature inside one cell. With the v4 frame layout the
+  // cell is a chroma rectangle with a thin frame outline; the
+  // reference sits centered (or south-anchored if requested) inside
+  // the 272×272 framed safe zone at (LAYOUT.innerX, LAYOUT.innerY).
+  const x = LAYOUT.innerX + Math.floor((LAYOUT.innerW - innerW) / 2);
   let y;
   if (gravity === "south") {
-    y = LAYOUT.middleY + LAYOUT.middleH - innerH;
+    y = LAYOUT.innerY + LAYOUT.innerH - innerH;
   } else if (gravity === "north") {
-    y = LAYOUT.middleY;
+    y = LAYOUT.innerY;
   } else {
-    y = LAYOUT.middleY + Math.floor((LAYOUT.middleH - innerH) / 2);
+    y = LAYOUT.innerY + Math.floor((LAYOUT.innerH - innerH) / 2);
   }
   return { x, y, w: innerW, h: innerH };
 }
 
-// Build the empty layout: WHITE base + OUTER + MIDDLE + BOUNDARY
-// dividers per cell. INNER boxes are drawn later (in
-// buildSeededTemplate) so the same base is reusable across
-// reference-paste calls.
+// Build the base layout: a solid chroma rectangle the size of the
+// whole strip with a thin chroma-tinted frame outline drawn around
+// each cell's safe zone. The frame color (profile.frame) lies inside
+// the chroma-key kill zone so it removes cleanly without flatten.
+// Reference creatures are composited on top later by
+// buildSeededTemplate.
 function buildBaseTemplateMagickArgs(profile, outPath) {
-  // Start with a fully WHITE strip. The WHITE bands at top/bottom
-  // are everything not overdrawn by the OUTER box.
-  const args = ["-size", `${LAYOUT.stripW}x${LAYOUT.stripH}`, `xc:${WHITE}`];
-  // OUTER box per cell — the recovery zone. Per-profile distinct color.
-  args.push("-stroke", "none", "-fill", profile.outer);
+  const args = [
+    "-size",
+    `${LAYOUT.stripW}x${LAYOUT.stripH}`,
+    `xc:${profile.chroma}`,
+    "-fill",
+    "none",
+    "-stroke",
+    profile.frame,
+    "-strokewidth",
+    String(CELL_FRAME_THICKNESS),
+  ];
+  // Draw two rectangle outlines per cell:
+  //   1. The OUTER frame at the safe-zone boundary (innerW × innerH).
+  //      This is the hard "do not cross" boundary — anything past it
+  //      gets sliced into a neighbour cell.
+  //   2. The INNER pose-target frame at innerW × POSE_TARGET_FILL ×
+  //      innerH × POSE_TARGET_FILL, centered inside the outer frame.
+  //      This is the "fill THIS box" visual cue. With per-cell
+  //      normalization downstream (scripts/assets.mjs cmdAssembleGroups,
+  //      DEFAULT_CELL_FILL = 0.92) the painted character is height-
+  //      normalized to fill 92 % of the final cell — the inner-frame
+  //      sits at 85 % of the outer frame, giving a visible margin
+  //      between the two outlines while keeping the corrective
+  //      up-scale to ~+8 %.
+  // Both rectangles use the same chroma-tinted frame color so the
+  // single chroma-key pass removes both cleanly.
+  const innerPoseW = Math.max(1, Math.floor(LAYOUT.innerW * POSE_TARGET_FILL));
+  const innerPoseH = Math.max(1, Math.floor(LAYOUT.innerH * POSE_TARGET_FILL));
+  const innerPoseInsetX = Math.floor((LAYOUT.innerW - innerPoseW) / 2);
+  const innerPoseInsetY = Math.floor((LAYOUT.innerH - innerPoseH) / 2);
   for (let cell = 0; cell < LAYOUT.cells; cell += 1) {
-    const x0 = cell * LAYOUT.cellW + LAYOUT.outerX;
-    const y0 = LAYOUT.outerY;
-    const x1 = x0 + LAYOUT.outerW;
-    const y1 = y0 + LAYOUT.outerH;
-    args.push("-draw", `rectangle ${x0},${y0} ${x1},${y1}`);
-  }
-  // MIDDLE box per cell — the safezone (weapons/extras OK).
-  args.push("-fill", profile.middle);
-  for (let cell = 0; cell < LAYOUT.cells; cell += 1) {
-    const x0 = cell * LAYOUT.cellW + LAYOUT.middleX;
-    const y0 = LAYOUT.middleY;
-    const x1 = x0 + LAYOUT.middleW;
-    const y1 = y0 + LAYOUT.middleH;
-    args.push("-draw", `rectangle ${x0},${y0} ${x1},${y1}`);
-  }
-  // Cell-boundary dividers (5 lines, BOUNDARY color, 3 px stroke).
-  // Drawn last so they sit on top of every other fill.
-  args.push("-strokewidth", "3", "-stroke", profile.boundary, "-fill", "none");
-  for (let i = 1; i < LAYOUT.cells; i += 1) {
-    const x = i * LAYOUT.cellW;
-    args.push("-draw", `line ${x},0 ${x},${LAYOUT.stripH}`);
+    const x1 = cell * LAYOUT.cellW + LAYOUT.innerX;
+    const y1 = LAYOUT.innerY;
+    const x2 = x1 + LAYOUT.innerW;
+    const y2 = y1 + LAYOUT.innerH;
+    args.push("-draw", `rectangle ${x1},${y1} ${x2},${y2}`);
+    const px1 = x1 + innerPoseInsetX;
+    const py1 = y1 + innerPoseInsetY;
+    const px2 = px1 + innerPoseW;
+    const py2 = py1 + innerPoseH;
+    args.push("-draw", `rectangle ${px1},${py1} ${px2},${py2}`);
   }
   args.push(outPath);
   return args;
@@ -418,14 +489,10 @@ async function buildSeededTemplate(options) {
   const safezoneReference = path.join(outDir, "reference-safezone.png");
   const seededTemplate = path.join(outDir, "seeded-template.png");
 
-  // Build the empty layout (WHITE base + OUTER + MIDDLE + BOUNDARY
-  // dividers). If the caller passes a custom --template, use it as-is
-  // — the canonical sample PNGs under
-  // `docs/planning/asset-generation-templates/` already contain the
-  // full per-cell layout. The INNER chroma-filled square is drawn
-  // later in this function so the same base can be reused across
-  // reference-paste calls. No flatten — every layer in the input
-  // template must be preserved as visible cell structure.
+  // Build the empty layout (solid chroma fill + chroma-tinted cell
+  // frames) dynamically from LAYOUT + CHROMA_PROFILES constants. If
+  // the caller passes a custom --template, use it as-is (escape hatch
+  // for hand-authored fixtures used by tests / debugging).
   if (templatePath) {
     await fs.copyFile(templatePath, baseTemplate);
   } else {
@@ -435,44 +502,19 @@ async function buildSeededTemplate(options) {
   const alphaReference = await prepareReference({ referencePath, outDir, referenceKey });
 
   const { w: innerW, h: innerH } = parseFit(fit);
-  if (innerW > LAYOUT.middleW || innerH > LAYOUT.middleH) {
+  if (innerW > LAYOUT.innerW || innerH > LAYOUT.innerH) {
     throw new Error(
-      `--fit ${fit} exceeds the ${LAYOUT.middleW}x${LAYOUT.middleH} MIDDLE box; reduce fit.`,
+      `--fit ${fit} exceeds the ${LAYOUT.innerW}x${LAYOUT.innerH} reference inner area; reduce fit.`,
     );
   }
   const inner = computeInner(innerW, innerH, gravity);
 
-  // The AI sees four visibly nested regions per cell in the seeded
-  // template:
-  //   1. WHITE top/bottom bands     (drawn by base — hard boundary)
-  //   2. OUTER box                  (drawn by base — per-profile color,
-  //                                  recovery zone)
-  //   3. MIDDLE box                 (drawn by base — lighter chroma,
-  //                                  safezone / weapons OK)
-  //   4. INNER box                  (drawn here — pure CHROMA color;
-  //                                  character footprint)
-  // The INNER box is filled with the profile's CHROMA color so the
-  // composited reference creature sits on the same color the
-  // chroma-key removal targets — no inner-box flatten pass is needed
-  // in post-process.
-  const innerDrawArgs = [];
-  for (let cell = 0; cell < LAYOUT.cells; cell += 1) {
-    const x0 = cell * LAYOUT.cellW + inner.x;
-    const y0 = inner.y;
-    const x1 = x0 + inner.w;
-    const y1 = y0 + inner.h;
-    innerDrawArgs.push("-draw", `rectangle ${x0},${y0} ${x1},${y1}`);
-  }
-  magick(
-    [
-      baseTemplate,
-      "-stroke", "none",
-      "-fill", profile.chroma,
-      ...innerDrawArgs,
-      redrawnTemplate,
-    ],
-    "draw solid inner-box fills (chroma color)",
-  );
+  // With the simple layout the WHOLE cell is already chroma. No INNER
+  // box is drawn; we just copy the base template through to the
+  // redrawn-template filename so the rest of the pipeline (which reads
+  // `template-redrawn.png` and composites the reference on top) keeps
+  // working. The filename is preserved for back-compat with assets.test.mjs.
+  await fs.copyFile(baseTemplate, redrawnTemplate);
 
   // Cutout the reference at exactly the inner-box size. Aspect ratio
   // is preserved by -resize (image fits inside innerW × innerH), then
@@ -562,6 +604,15 @@ async function main() {
   const referenceKey = flags["reference-key"] ?? "auto";
   requireMatch("--fit", fit, /^\d+x\d+$/);
   requireMatch("--gravity", gravity, /^[A-Za-z]+$/);
+  if (flags.cells !== undefined) {
+    const n = Number(flags.cells);
+    if (!Number.isInteger(n) || n < 1 || n > 12) {
+      process.stderr.write(`Invalid --cells: ${flags.cells} (expected integer 1..12)\n`);
+      process.exit(2);
+    }
+    LAYOUT.cells = n;
+    LAYOUT.stripW = LAYOUT.cellW * n;
+  }
   if (referenceKey !== "auto" && referenceKey !== "none") {
     requireMatch("--reference-key", referenceKey, /^#[0-9a-fA-F]{6}$/);
   }
@@ -580,7 +631,7 @@ async function main() {
     }
   }
 
-  const defaultDirName = `${safeName(path.basename(referencePath, path.extname(referencePath)))}-${Date.now()}`;
+  const defaultDirName = `${safeName(path.basename(referencePath, path.extname(referencePath)))}-${dateTimeStamp()}`;
   const outDir = resolveInputPath(flags["out-dir"]) ?? path.join(repoRoot, ".tmp/seeded-sprite-templates", defaultDirName);
 
   try {

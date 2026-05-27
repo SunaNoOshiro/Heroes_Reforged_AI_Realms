@@ -321,6 +321,12 @@ async function readSourceFiles() {
 
   if (existsSync(ARCH_DIR)) await walkMd(ARCH_DIR, "docs/architecture");
   if (existsSync(TASKS_DIR)) await walkMd(TASKS_DIR, "tasks");
+  // docs/planning/ holds the asset-gen-pipeline overview + other planning
+  // docs whose markdown links to scripts/lib/* and scripts/*.mjs. Without
+  // walking it, those links fall through to the external-link branch
+  // instead of opening the in-wiki code modal.
+  const planningDir = join(REPO_ROOT, "docs", "planning");
+  if (existsSync(planningDir)) await walkMd(planningDir, "docs/planning");
 
   const sourceFiles = {};
   for (const archRel of refs) {
@@ -482,6 +488,8 @@ async function readAssetPacks() {
           portraitPath: null,
           spriteDataUrl: null,
           spritePath: null,
+          spriteHiqDataUrl: null,
+          spriteHiqPath: null,
           animationText: null,
           animationPath: null,
         });
@@ -489,12 +497,27 @@ async function readAssetPacks() {
       return subjectsMap.get(id);
     };
 
+    // The hi-Q sprite at `assets/sprites/<slug>-hiq.png` is the 2× master
+    // that the runtime sprite is downscaled from — it's the SAME asset
+    // family as <slug>, just at higher resolution for portrait / icon
+    // re-derivation and visual review. Roll it into the same subject
+    // page rather than creating a separate "<slug>-hiq" entry.
+    const hiqStem = (stem) => stem.endsWith("-hiq") ? stem.slice(0, -"-hiq".length) : null;
+
     for (const { rel, base64 } of pngs) {
       const file = rel.split("/").pop();
       const stem = file.replace(/\.png$/, "");
-      const subj = ensure(stem);
+      const baseStem = hiqStem(stem);
       const dataUrl = "data:image/png;base64," + base64;
       const repoPath = "resources/packs/" + packId + "/" + rel;
+      if (rel.startsWith("assets/sprites/") && baseStem) {
+        // hi-Q sprite — attach to the base subject, not a new one.
+        const subj = ensure(baseStem);
+        subj.spriteHiqDataUrl = dataUrl;
+        subj.spriteHiqPath = repoPath;
+        continue;
+      }
+      const subj = ensure(stem);
       if (rel.startsWith("assets/icons/")) {
         subj.iconDataUrl = dataUrl;
         subj.iconPath = repoPath;
@@ -516,7 +539,7 @@ async function readAssetPacks() {
     }
 
     const subjects = Array.from(subjectsMap.values())
-      .filter((s) => s.iconDataUrl || s.portraitDataUrl || s.spriteDataUrl || s.animationText)
+      .filter((s) => s.iconDataUrl || s.portraitDataUrl || s.spriteDataUrl || s.spriteHiqDataUrl || s.animationText)
       .sort((a, b) => a.id.localeCompare(b.id));
 
     packs.push({ id: packId, title: titleizeSlug(packId), subjects });
@@ -537,7 +560,7 @@ function orderedDocList(docs) {
   return ordered;
 }
 
-function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks }) {
+function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks, assetPipelineDoc }) {
   const payload = {
     docs,
     docOrder,
@@ -550,6 +573,7 @@ function buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIn
     jsonFiles,
     sourceFiles,
     assetPacks,
+    assetPipelineDoc,
   };
   const embedded = JSON.stringify(payload)
     .replace(/</g, "\\u003c")
@@ -1076,6 +1100,23 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       font-size: 10px;
       font-family: monospace;
       color: #888;
+    }
+    .anim-tile .anim-quality-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .anim-tile .anim-quality-label {
+      font-size: 9px;
+      font-family: monospace;
+      color: #998cc8;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    /* Hi-Q canvases are 2× runtime — give tiles more room when both render. */
+    .anim-grid:has(canvas[data-quality="hiq"]) {
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     }
     .assets-empty {
       padding: 60px;
@@ -1715,6 +1756,18 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
             nav.innerHTML = '<div class="empty">No asset packs found</div>';
             return;
           }
+          // Top-of-nav: pipeline overview entry (not a real asset — a docs page).
+          const pipelineTitle = document.createElement('div');
+          pipelineTitle.className = 'nav-section-title';
+          pipelineTitle.textContent = 'Reference';
+          nav.appendChild(pipelineTitle);
+          const pipelineBtn = document.createElement('button');
+          pipelineBtn.className = 'nav-btn';
+          pipelineBtn.dataset.assetId = '__pipeline__';
+          pipelineBtn.textContent = 'Asset-gen pipeline';
+          pipelineBtn.onclick = () => this.showAssetPipeline();
+          nav.appendChild(pipelineBtn);
+
           packs.forEach((pack) => {
             const t = document.createElement('div');
             t.className = 'nav-section-title';
@@ -1921,7 +1974,30 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       showAsset(id) {
         if (!id) return;
         this.pushHistory('assets', id);
+        if (id === '__pipeline__') {
+          this.showAssetPipelineDirect();
+          return;
+        }
         this.showAssetDirect(id);
+      }
+      showAssetPipeline() {
+        this.pushHistory('assets', '__pipeline__');
+        this.showAssetPipelineDirect();
+      }
+      async showAssetPipelineDirect() {
+        this.stopAnimations();
+        this.currentId = '__pipeline__';
+        this.cleanupDescription();
+        this.markActive('data-asset-id', '__pipeline__');
+        document.getElementById('title').textContent = 'Asset-generation pipeline';
+        document.getElementById('subtitle').textContent = 'flow + module dependencies for the codex asset-gen loop';
+        const link = document.getElementById('source-link');
+        link.href = '../../.agents/skills/asset-gen-loop/SKILL.md';
+        link.style.display = 'inline-block';
+        link.textContent = 'SKILL.md';
+        const content = document.getElementById('content');
+        content.classList.remove('has-mockup');
+        await this.renderMarkdownWithMermaid(PAYLOAD.assetPipelineDoc || '', 'No diagrams');
       }
       showAssetDirect(id) {
         if (!id) return;
@@ -1981,16 +2057,38 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           try { anim = JSON.parse(subject.animationText); } catch (_) { anim = null; }
         }
         if (anim && anim.sequences) {
+          const hasHiq = Boolean(subject.spriteHiqDataUrl);
           parts.push('<h2>Animations <button class="anim-json-btn" id="anim-json-btn">View JSON</button></h2>');
           parts.push('<div class="anim-grid" id="anim-grid">');
           for (const name of Object.keys(anim.sequences)) {
             const seq = anim.sequences[name];
             const fcount = Array.isArray(seq.frames) ? seq.frames.length : 0;
             const loop = seq.loop ? 'loop' : 'once';
+            // Each tile has one canvas per available sprite quality —
+            // runtime + hi-Q stack vertically inside the tile with a
+            // small quality label so the operator sees both playing
+            // the same animation step in lockstep.
+            const canvases = [];
+            if (subject.spriteDataUrl) {
+              canvases.push(
+                '<div class="anim-quality-row">' +
+                (hasHiq ? '<div class="anim-quality-label">Runtime</div>' : '') +
+                '<canvas data-seq="' + escAttr(name) + '" data-quality="runtime"></canvas>' +
+                '</div>'
+              );
+            }
+            if (hasHiq) {
+              canvases.push(
+                '<div class="anim-quality-row">' +
+                '<div class="anim-quality-label">Hi-Q</div>' +
+                '<canvas data-seq="' + escAttr(name) + '" data-quality="hiq"></canvas>' +
+                '</div>'
+              );
+            }
             parts.push(
               '<div class="anim-tile">' +
               '<div class="anim-name">' + escHtml(name) + '</div>' +
-              '<canvas data-seq="' + escAttr(name) + '"></canvas>' +
+              canvases.join('') +
               '<div class="anim-meta">' + escHtml(seq.fps + 'fps - ' + fcount + 'f - ' + loop) + '</div>' +
               '</div>'
             );
@@ -2001,16 +2099,28 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           parts.push('<div class="assets-empty">Could not parse anim.json (open the JSON viewer for raw text)</div>');
         }
 
-        if (subject.spriteDataUrl) {
-          parts.push('<h2>Sprite sheet</h2>');
-          parts.push(
-            '<div class="asset-row">' +
-            '<div class="asset-card">' +
-            '<img class="asset-sprite-img" src="' + escAttr(subject.spriteDataUrl) + '" alt="sprite sheet">' +
-            '<div class="asset-path">' + escHtml(subject.spritePath) + '</div>' +
-            '</div>' +
-            '</div>'
-          );
+        if (subject.spriteDataUrl || subject.spriteHiqDataUrl) {
+          parts.push('<h2>Sprite sheets</h2>');
+          const spriteCards = [];
+          if (subject.spriteDataUrl) {
+            spriteCards.push(
+              '<div class="asset-card">' +
+              '<div class="asset-label">Runtime</div>' +
+              '<img class="asset-sprite-img" src="' + escAttr(subject.spriteDataUrl) + '" alt="runtime sprite sheet">' +
+              '<div class="asset-path">' + escHtml(subject.spritePath) + '</div>' +
+              '</div>'
+            );
+          }
+          if (subject.spriteHiqDataUrl) {
+            spriteCards.push(
+              '<div class="asset-card">' +
+              '<div class="asset-label">Hi-Q (2&times; master)</div>' +
+              '<img class="asset-sprite-img" src="' + escAttr(subject.spriteHiqDataUrl) + '" alt="hi-Q sprite sheet">' +
+              '<div class="asset-path">' + escHtml(subject.spriteHiqPath) + '</div>' +
+              '</div>'
+            );
+          }
+          parts.push('<div class="asset-row">' + spriteCards.join('') + '</div>');
         }
 
         parts.push('</div>');
@@ -2021,8 +2131,8 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           if (btn) btn.onclick = () => this.openCodeModal(subject.animationPath, 'json', subject.animationText);
         }
 
-        if (anim && anim.sequences && subject.spriteDataUrl) {
-          this.startSequencePlayback(anim, subject.spriteDataUrl);
+        if (anim && anim.sequences && (subject.spriteDataUrl || subject.spriteHiqDataUrl)) {
+          this.startSequencePlayback(anim, subject.spriteDataUrl, subject.spriteHiqDataUrl);
         }
       }
       buildCompositeQueue(anim, tileName) {
@@ -2077,17 +2187,27 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         }
         return queue;
       }
-      startSequencePlayback(anim, spriteDataUrl) {
+      startSequencePlayback(anim, runtimeUrl, hiqUrl) {
         // Viewer plays at a fraction of the canonical fps so motion is inspectable,
         // and auto-restarts the whole composite after a hold on the final frame.
+        // Renders both runtime AND hi-Q canvases per animation tile when both
+        // sprites exist — each canvas binds to its quality's image + per-frame
+        // dim. Hi-Q frameSize is derived from sheet dim / grid cols (always
+        // an integer multiple of runtime per the assemble validator).
         const DISPLAY_FPS_SCALE = 0.5;
         const RESTART_HOLD_MS = 800;
-        const img = new Image();
-        img.onload = () => {
-          const fw = anim.frameSize?.width || 64;
-          const fh = anim.frameSize?.height || 64;
+        const runtimeFw = anim.frameSize?.width || 64;
+        const runtimeFh = anim.frameSize?.height || 64;
+
+        const animateOnImage = (img, quality) => {
+          // Hi-Q sprites are 2× runtime per the uniform-downscale invariant
+          // enforced by assets:assemble (ratio_w == ratio_h, integer).
+          // Runtime canvas uses animset.frameSize directly; hi-Q doubles it.
+          const fw = quality === 'hiq' ? runtimeFw * 2 : runtimeFw;
+          const fh = quality === 'hiq' ? runtimeFh * 2 : runtimeFh;
           const cols = Math.max(1, Math.floor(img.width / fw));
-          const canvases = document.querySelectorAll('#anim-grid canvas');
+          const selector = '#anim-grid canvas[data-quality="' + quality + '"]';
+          const canvases = document.querySelectorAll(selector);
           canvases.forEach((canvas) => {
             const seqName = canvas.dataset.seq;
             const queue = this.buildCompositeQueue(anim, seqName);
@@ -2145,7 +2265,17 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
             this._animTimers.push(startId);
           });
         };
-        img.src = spriteDataUrl;
+
+        if (runtimeUrl) {
+          const img = new Image();
+          img.onload = () => animateOnImage(img, 'runtime');
+          img.src = runtimeUrl;
+        }
+        if (hiqUrl) {
+          const imgHiq = new Image();
+          imgHiq.onload = () => animateOnImage(imgHiq, 'hiq');
+          imgHiq.src = hiqUrl;
+        }
       }
       async showDiagram(id) {
         if (!id) return;
@@ -2476,7 +2606,26 @@ async function main() {
   const totalSubjects = assetPacks.reduce((n, p) => n + p.subjects.length, 0);
   console.log("  Loaded " + assetPacks.length + " asset pack(s) with " + totalSubjects + " subjects");
 
-  const html = buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks });
+  // Asset-gen pipeline overview (renders in the Assets tab → "Asset-gen
+  // pipeline" left-nav entry). Single source of truth — same .md is
+  // linked from SKILL.md so AI agents can read it on demand without
+  // bloating the skill load. Wiki embeds the rendered markdown +
+  // mermaid SVGs; SKILL.md keeps just a pointer.
+  const assetPipelineDocPath = join(REPO_ROOT, "docs/planning/asset-gen-pipeline-overview.md");
+  let assetPipelineDoc = "";
+  try {
+    const raw = await readFile(assetPipelineDocPath, "utf8");
+    // Rewrite the doc's relative links to be relative to docs/architecture/
+    // (where the wiki HTML output lives). Same treatment all other ingested
+    // markdown gets — without it, the mdToHtml inline-link handler can't
+    // match script paths against PAYLOAD.sourceFiles to produce code-modal
+    // links.
+    assetPipelineDoc = rewriteRelativeLinks(raw, repoRelative(assetPipelineDocPath));
+  } catch (_err) {
+    console.warn("  WARN: missing " + repoRelative(assetPipelineDocPath) + " (pipeline tab will be empty)");
+  }
+
+  const html = buildHtml({ docs, docOrder, diagramsIndex, diagrams, screens, screensIndex, tasks, tasksIndex, jsonFiles, sourceFiles, assetPacks, assetPipelineDoc });
   await writeFile(OUTPUT, html, "utf8");
 
   const stats = await stat(OUTPUT);
