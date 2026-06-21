@@ -78,6 +78,34 @@ export function silhouetteArea(filePath, cropSpec, alphaThresholdPct = 50) {
   return Math.round(meanAlpha * totalPx);
 }
 
+// Body MASS: opaque pixel count AFTER eroding thin extensions — i.e. the
+// visible "weight" of the torso/core, excluding wings/tails/limbs at
+// reach. This is the closest geometric proxy to PERCEIVED creature size
+// (what a viewer reads as "how big is it"), and unlike the body bbox it
+// captures fill, so a stretched/foreshortened dynamic pose (same bbox,
+// less mass) is correctly seen as lighter. Returns the opaque pixel
+// count, or null on failure.
+export function bodyMass(filePath, cropSpec, options = {}) {
+  const alphaThresholdPct = Number.isFinite(options.alphaThresholdPct) ? options.alphaThresholdPct : 50;
+  const erosionRadius = Number.isFinite(options.erosionRadius) ? options.erosionRadius : 2;
+  const args = [filePath];
+  if (cropSpec) args.push("-crop", cropSpec, "+repage");
+  args.push("-alpha", "extract");
+  if (alphaThresholdPct > 0 && alphaThresholdPct < 100) {
+    args.push("-threshold", `${alphaThresholdPct}%`);
+  }
+  if (erosionRadius > 0) args.push("-morphology", "Erode", `Disk:${erosionRadius}`);
+  args.push("-format", "%[fx:mean]\n%[fx:w*h]", "info:");
+  const r = spawnSync("magick", args, { encoding: "utf8" });
+  if (r.status !== 0) return null;
+  const lines = r.stdout.trim().split(/\r?\n/);
+  if (lines.length < 2) return null;
+  const mean = Number.parseFloat(lines[0]);
+  const totalPx = Number.parseInt(lines[1], 10);
+  if (!Number.isFinite(mean) || !Number.isFinite(totalPx) || totalPx <= 0) return null;
+  return Math.round(mean * totalPx);
+}
+
 // Body-core extent of an opaque silhouette: trim bbox AFTER eroding
 // the alpha channel. Erosion peels off thin extensions (sword blades,
 // extended bowstrings, dagger tips, antennas, ash trails) so the
@@ -127,4 +155,42 @@ export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+// Convert a cell's raw torso `massDiam` (equivalent-diameter of the
+// eroded torso) into the pose-invariant SIZE MEASURE handed to the
+// render scaler. The render scale downstream is `bodyTarget / measure`
+// with the source's OWN longest axis in the numerator, so equalizing
+// rendered size relies on `measure` tracking the raw massDiam (the
+// source pixels cancel → every frame renders to the same torso size).
+//
+// `calibFactor` aligns this cell's per-call strip onto the cross-group
+// scale. Each animation phase is a SEPARATE image_gen call, so one
+// strip can be drawn at a different absolute scale; left alone, a
+// uniformly-larger strip pins at the clamp CEILING and renders ~1.5×
+// too big. We multiply onto the calibrated scale so the SINGLE global
+// clamp band `[clampLo, clampHi] × medianMassDiam` is meaningful for
+// every group, clamp there, then divide the factor back OUT — a
+// NON-clamped cell keeps its raw massDiam (factor cancels), so
+// calibration is a no-op exactly when nothing needed correcting. The
+// factor only persists through a genuine clamp truncation, which is
+// precisely when a per-group-relative (not global) correction is
+// wanted. `medianMassDiam` is expected in the SAME calibrated space.
+//
+// Returns the size measure (massDiam units / sheetMassRatio), or 0 when
+// any input is non-positive (caller falls back to bbox anchoring).
+export function calibratedBodyMeasure(
+  massDiam,
+  medianMassDiam,
+  sheetMassRatio,
+  calibFactor = 1,
+  clampLo = 0.78,
+  clampHi = 1.30,
+) {
+  if (!(massDiam > 0) || !(medianMassDiam > 0) || !(sheetMassRatio > 0) || !(calibFactor > 0)) {
+    return 0;
+  }
+  const calibrated = massDiam * calibFactor;
+  const clamped = Math.min(medianMassDiam * clampHi, Math.max(medianMassDiam * clampLo, calibrated));
+  return (clamped / calibFactor) / sheetMassRatio;
 }

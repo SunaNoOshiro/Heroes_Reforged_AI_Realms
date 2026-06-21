@@ -454,7 +454,7 @@ async function readAssetPacks() {
 
   for (const packId of packDirs) {
     const packRoot = join(PACKS_DIR, packId);
-    const pngs = []; // { rel, base64, bytes }
+    const pngs = []; // { rel }
     const anims = []; // { rel, text }
 
     async function walk(absDir, relDir) {
@@ -466,8 +466,13 @@ async function readAssetPacks() {
           await walk(abs, rel);
         } else if (entry.isFile()) {
           if (entry.name.endsWith(".png")) {
-            const buf = await readFile(abs);
-            pngs.push({ rel, base64: buf.toString("base64"), bytes: buf.length });
+            // Reference pack PNGs by repo-relative path instead of
+            // base64-embedding them. The PNGs are already committed under
+            // resources/packs/, so inlining them duplicated ~150 MB of
+            // incompressible base64 into the HTML (and grew per pack). The
+            // wiki lives at docs/architecture/architecture-wiki.html, so
+            // paths resolve via ../../ when opened inside the repo.
+            pngs.push({ rel });
           } else if (entry.name.endsWith(".anim.json")) {
             anims.push({ rel, text: await readFile(abs, "utf8") });
           }
@@ -504,12 +509,16 @@ async function readAssetPacks() {
     // page rather than creating a separate "<slug>-hiq" entry.
     const hiqStem = (stem) => stem.endsWith("-hiq") ? stem.slice(0, -"-hiq".length) : null;
 
-    for (const { rel, base64 } of pngs) {
+    for (const { rel } of pngs) {
       const file = rel.split("/").pop();
       const stem = file.replace(/\.png$/, "");
       const baseStem = hiqStem(stem);
-      const dataUrl = "data:image/png;base64," + base64;
       const repoPath = "resources/packs/" + packId + "/" + rel;
+      // Relative URL from the wiki's location (docs/architecture/) to the
+      // committed PNG — replaces the former "data:image/png;base64,…" URL.
+      // The field is still named *DataUrl for client compatibility; it now
+      // holds a path that <img src> and the canvas player resolve directly.
+      const dataUrl = "../../" + repoPath;
       if (rel.startsWith("assets/sprites/") && baseStem) {
         // hi-Q sprite — attach to the base subject, not a new one.
         const subj = ensure(baseStem);

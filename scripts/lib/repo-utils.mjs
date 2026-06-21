@@ -76,10 +76,10 @@ export function dateTimeStamp(date = new Date()) {
 // dir lands NEXT TO the file (under its parent's `debug/` subfolder)
 // so all artifacts for one unit-generation are co-located:
 //
-//   nearbyPath = ".tmp/20260524/ash_hound/sprite/group-1-idle.png"
+//   nearbyPath = ".tmp/20260527_143015/ash_hound/sprite/group-1-idle.png"
 //   toolKind   = "qc-loop"
 //   label      = "idle"
-//   →  ".tmp/20260524/ash_hound/sprite/debug/qc-loop-idle-<ts>/"
+//   →  ".tmp/20260527_143015/ash_hound/sprite/debug/qc-loop-idle-<ts>/"
 //
 // When `nearbyPath` is anywhere else (committed `resources/`, a test
 // temp dir, an absolute path under `/tmp/`), fall back to the

@@ -57,7 +57,26 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathExists, defaultDebugDir } from "./lib/repo-utils.mjs";
-import { magickAvailable, identifyDimensions, trimBbox, median } from "./lib/magick-bbox.mjs";
+import { magickAvailable, identifyDimensions, trimBbox, silhouetteArea, median } from "./lib/magick-bbox.mjs";
+
+// Bbox measurement uses an alpha threshold so the chroma-key
+// `--soft-matte` halo (5-25% partial alpha covering every chroma-
+// tinted pixel) is excluded — only the SOLID character body matters.
+// Without this threshold, the soft halo trips bbox to the full cell
+// (padL/padR/padT/padB = 0) and every group reports a false
+// boundary-touch. 50% is a comfortable middle: under-50% partial-
+// alpha is character wisps the assembler clips anyway; over-50% is
+// the rendered silhouette proper.
+const BBOX_ALPHA_THRESHOLD_PCT = 50;
+// Frame-leak detector tuning. When all 4 cell-edge pads are <= 1, we
+// distinguish "AI painted character touching boundary on all 4 sides"
+// (a real splat / spread pose with high fill) from "frame guides
+// leaked through chroma-key" (a thin hollow rectangle with very low
+// fill). A genuine all-four-edges-touching character pose runs ~50-
+// 70% bbox-fill in the worst case; a 4-px-thick gray rectangle outline
+// at the v4/v5 cell-frame positions sits well under 10%.
+const FRAME_LEAK_BBOX_FILL_THRESHOLD = 0.35;
+const FRAME_LEAK_CELL_FILL_THRESHOLD = 0.10;
 
 function parseArgs(argv) {
   const flags = {};
@@ -139,6 +158,7 @@ function buildMarkdownReport(report) {
         : "—";
       const flags = [];
       if (c.empty) flags.push("EMPTY");
+      if (c.frameLeak) flags.push(`FRAME-LEAK (fill ${(c.fillRatio * 100).toFixed(0)}%)`);
       if (c.boundaryTouch) flags.push("BOUNDARY");
       if (c.intraOutlier) flags.push("INTRA-OUTLIER");
       lines.push(`| ${c.i} | ${wh} | ${xy} | ${padL} | ${padR} | ${dev} | ${flags.join(", ") || "ok"} |`);
@@ -248,7 +268,8 @@ async function renderOverlay(srcPath, outPath, group) {
     const x1 = x0 + c.bbox.w;
     const y1 = y0 + c.bbox.h;
     let color = "lime";
-    if (c.boundaryTouch) color = "magenta";
+    if (c.frameLeak) color = "yellow";
+    else if (c.boundaryTouch) color = "magenta";
     else if (c.intraOutlier) color = "red";
     geomArgs.push("-stroke", color, "-strokewidth", "3",
       "-draw", `rectangle ${x0},${y0} ${x1},${y1}`);
@@ -393,14 +414,19 @@ async function main() {
     const cellBboxHs = [];
     for (let i = 0; i < cellsPerGroup; i += 1) {
       const xOff = i * cw;
-      const bbox = trimBbox(abs, `${cw}x${dims.h}+${xOff}+0`);
+      const cropSpec = `${cw}x${dims.h}+${xOff}+0`;
+      const bbox = trimBbox(abs, cropSpec, BBOX_ALPHA_THRESHOLD_PCT);
       const cellEntry = {
         i,
         bbox: null,
         padL: null,
         padR: null,
+        padT: null,
+        padB: null,
         empty: false,
         boundaryTouch: false,
+        frameLeak: false,
+        fillRatio: null,
         intraOutlier: false,
       };
       groupReport.cells.push(cellEntry);
@@ -412,10 +438,33 @@ async function main() {
       cellEntry.bbox = bbox;
       const padL = bbox.x;
       const padR = cw - bbox.x - bbox.w;
+      const padT = bbox.y;
+      const padB = dims.h - bbox.y - bbox.h;
       cellEntry.padL = padL;
       cellEntry.padR = padR;
+      cellEntry.padT = padT;
+      cellEntry.padB = padB;
       cellBboxHs.push(bbox.h);
       if (padL <= 1 || padR <= 1) cellEntry.boundaryTouch = true;
+      // Frame-leak detector: a hollow rectangle outline touching all
+      // 4 edges with very low silhouette fill is the AI re-painting
+      // the seed-template guide frames in a neutral color (gray) that
+      // the chroma-key could not remove. Re-classify so the operator
+      // gets a tailored fix-recipe instead of the misleading
+      // "character touched boundary" message.
+      if (padL <= 1 && padR <= 1 && padT <= 1 && padB <= 1) {
+        const silArea = silhouetteArea(abs, cropSpec, BBOX_ALPHA_THRESHOLD_PCT);
+        if (Number.isFinite(silArea) && silArea > 0) {
+          const bboxArea = bbox.w * bbox.h;
+          const cellArea = cw * dims.h;
+          const fillRatio = silArea / bboxArea;
+          cellEntry.fillRatio = fillRatio;
+          if (fillRatio < FRAME_LEAK_BBOX_FILL_THRESHOLD &&
+              silArea / cellArea < FRAME_LEAK_CELL_FILL_THRESHOLD) {
+            cellEntry.frameLeak = true;
+          }
+        }
+      }
     }
 
     const emptyCells = groupReport.cells.filter((c) => c.empty).map((c) => c.i);
@@ -441,6 +490,22 @@ async function main() {
         groupReport.failures.push({ severity: "advisory", kind: "intra-outlier", message: msg });
         report.failures.push({ severity: "advisory", kind: "intra-outlier", message: msg });
       }
+    }
+
+    // Frame-leak cells are detected ABOVE inside the per-cell loop.
+    // Emit a tailored failure FIRST so it pre-empts the boundary
+    // failure (which would mis-attribute the cause). Suppress the
+    // boundaryTouch flag on these cells so they don't double-report.
+    const leakCells = groupReport.cells.filter((c) => c.frameLeak && c.bbox);
+    if (leakCells.length > 0) {
+      const desc = leakCells
+        .map((c) => `cell ${c.i} (fill ratio ${(c.fillRatio * 100).toFixed(0)}%)`)
+        .join("; ");
+      const recovery = `Fix without regen: \`node scripts/declean-frame-leak.mjs --in=${g.path} --in-place --cells=${cellsPerGroup}\` (or pass --auto-declean-frames to the codex driver). If declean doesn't recover the strip, regen the group.`;
+      const msg = `REGEN group ${g.key}: ${desc} — frame guides leaked through chroma-key (the AI painted gray rectangles where the seed-template's chroma-tinted guides were). ${recovery}`;
+      groupReport.failures.push({ severity: "fatal", kind: "frame-leak", message: msg });
+      report.failures.push({ severity: "fatal", kind: "frame-leak", message: msg });
+      for (const c of leakCells) c.boundaryTouch = false;
     }
 
     const boundaryCells = groupReport.cells.filter((c) => c.boundaryTouch && c.bbox);

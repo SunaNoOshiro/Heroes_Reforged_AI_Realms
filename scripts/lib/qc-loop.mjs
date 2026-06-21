@@ -120,6 +120,7 @@ async function applyAction(action, stripPath, opts) {
       if (typeof src.target_fill === "number") flags.push(`--target-fill=${src.target_fill}`);
       if (typeof src.padding_px === "number") flags.push(`--padding-px=${src.padding_px}`);
       if (src.direction) flags.push(`--direction=${src.direction}`);
+      if (typeof src.airborne === "boolean") flags.push(`--airborne=${src.airborne}`);
       if (flags.length === 0) return { result: null, spawn: null };
       const args = [ASSETS_SCRIPT, "override-cell", opts.assetId, `--cell=${cell}`, ...flags];
       const r = spawnSync(process.execPath, args, { encoding: "utf8" });

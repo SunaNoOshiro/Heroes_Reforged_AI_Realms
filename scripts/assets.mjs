@@ -5,12 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { repoRoot, pathExists, readUtf8, dateTimeStamp, defaultDebugDir } from "./lib/repo-utils.mjs";
-import { magickAvailable, identifyDimensions, trimBbox, silhouetteArea, bodyExtent } from "./lib/magick-bbox.mjs";
+import { magickAvailable, identifyDimensions, trimBbox, silhouetteArea, bodyExtent, bodyMass, median, calibratedBodyMeasure } from "./lib/magick-bbox.mjs";
+import { repairImageHoles } from "./lib/hole-fill.mjs";
 import {
   extractAlphaBuffer,
   sliceCellAlphas,
   evaluateGroup,
 } from "./lib/animation-eval.mjs";
+import { gateGroup } from "./lib/frame-gate.mjs";
+import { rekeyStrip, DEFAULT_REKEY_FUZZ_PCT } from "./lib/chroma-rekey.mjs";
 import {
   runQcLoop,
   autoDecide,
@@ -19,11 +22,25 @@ import {
 import {
   buildSheetEvalPrompt,
   parseSheetEvalResponse,
-  evalSheetWithCodex,
   heuristicSheetActions,
   buildAnimationFlowPrompt,
   parseAnimationFlowResponse,
 } from "./lib/sheet-vision.mjs";
+import {
+  evaluateImage,
+  resolveDefaultAgent,
+  KNOWN_AGENTS,
+} from "./lib/evaluator/index.mjs";
+import {
+  pickChromaProfile,
+  empiricalRecheck,
+  DEFAULT_PROFILES as CHROMA_DEFAULT_PROFILES,
+} from "./lib/chroma-picker.mjs";
+import {
+  readSidecar as readChromaSidecar,
+  writeSidecar as writeChromaSidecar,
+  resolveChromaForAsset,
+} from "./lib/chroma-sidecar.mjs";
 
 function sanitizeForPath(s) {
   return String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
@@ -366,6 +383,54 @@ function parseGroupsArg(arg, orderedGroupNames) {
   return resolved;
 }
 
+// Body-anchored scale. The per-cell normalize must keep the CREATURE's
+// perceived size consistent across every frame — otherwise the animation
+// "pulses" (a spread-wing or crouched pose reads bigger/smaller than its
+// neighbours). Anchoring on the FULL silhouette's longest axis fails:
+// wings/tails/extended limbs inflate the silhouette, so a wide pose gets
+// scaled down and its body comes out small. Instead we anchor on the
+// BODY (thin extensions eroded away via bodyExtent), measured by its
+// DIAGONAL √(w²+h²) — empirically the most pose-invariant size signal for
+// quadrupeds AND winged bipeds (a crouch lowers height but widens; a rear
+// raises height but narrows; the diagonal barely moves, whereas max-axis
+// or height alone swing 25-40%). `bodyMeasure` is that diagonal.
+// Returns the full-silhouette longest-axis resize target to hand to
+// magick `-resize`. Falls back to full-silhouette anchoring when the
+// body is unmeasurable (a too-thin/wispy pose erodes to nothing).
+function bodyAnchoredFullMax(fullMax, bodyMeasure, bodyTarget) {
+  if (!(bodyMeasure > 0) || !(fullMax > 0)) return Math.max(1, Math.round(bodyTarget));
+  return Math.max(1, Math.round(bodyTarget * (fullMax / bodyMeasure)));
+}
+
+// Body diagonal √(w²+h²) — the pose-invariant size metric.
+function bodyDiagonal(body) {
+  return body && body.w > 0 && body.h > 0 ? Math.hypot(body.w, body.h) : 0;
+}
+
+// The body-diagonal target is calibrated so the body fills the cell well.
+// 1.35 (raised from 1.2 on 2026-05-28): the diagonal of a square-ish body
+// (a standing bird, height≈width) is ~1.4× its longest axis, so a low
+// calibration left such creatures noticeably small (body filled only
+// ~0.79 of the cell). 1.35 brings them up near the elongated creatures
+// (a wolf, diagonal ≈ 1.1× max) without overflowing — responsive-cell
+// absorbs any residual.
+const BODY_DIAG_CAL = 1.35;
+// Per-group scale calibration bounds (2026-05-30). Each animation phase is
+// a separate image_gen call, so absolute scale can drift between calls.
+// We align each group's median torso to the cross-group reference, but
+// clamp the correction so a degenerate/near-empty strip can't explode a
+// group's size.
+const GROUP_CALIB_MIN = 0.5;
+const GROUP_CALIB_MAX = 2.0;
+
+// Erosion radius (px) for bodyExtent, scaled to the measured content so
+// "thin" means the same proportion of the body regardless of source
+// resolution. ~1/32 of the smaller content dimension peels wing-tips /
+// tails / weapon shafts while preserving the torso.
+function bodyErosionRadius(contentMinPx) {
+  return Math.max(2, Math.round(contentMinPx / 32));
+}
+
 async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg }) {
   const role = sg.roles?.[asset._role];
   const hiqAssetId = `${asset.id}:hiq`;
@@ -585,6 +650,21 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
     process.exit(2);
   }
   const alphaFloorSpec = `${alphaFloorPct}%,100%`;
+  // Interior-hole repair. The upstream chroma-key can punch small
+  // transparent holes INTO the creature (e.g. the auroral hound's dark
+  // muzzle/shadow tones matched the green key and dropped out, leaving a
+  // see-through face). A morphological Close on the RGBA strip fills small
+  // holes with neighbouring colour and restores their alpha, without
+  // touching large concavities (leg gaps) or the spiky-fur outline. Runs
+  // right after the alpha-floor in every per-cell chain so measurement and
+  // render both see the repaired silhouette. Disable with --no-hole-fill;
+  // widen for very holey inputs with --hole-fill-radius=<px>.
+  const HOLE_FILL_RADIUS = flags["hole-fill-radius"] !== undefined
+    ? Math.max(0, Number.parseInt(flags["hole-fill-radius"], 10) || 0)
+    : 2;
+  const holeFillOps = (flags["no-hole-fill"] || HOLE_FILL_RADIUS <= 0)
+    ? []
+    : ["-morphology", "Close", `Disk:${HOLE_FILL_RADIUS}`];
   const perAssetOverrides = (asset._painted_cells_overrides && typeof asset._painted_cells_overrides === "object")
     ? asset._painted_cells_overrides
     : {};
@@ -614,9 +694,34 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
       resolveCellSetting(c.index, "cell_padding_px", DEFAULT_CELL_PADDING, (v) => Number.isInteger(v) && v >= 0),
     );
   }
+  // Airborne anchoring. A flying creature (asset._airborne) hovers: its
+  // frames anchor on the BODY CENTER at a fixed cell-y so the creature
+  // reads as in-flight AND holds a constant height across the animation,
+  // instead of feet-on-baseline (south gravity), which makes a flight
+  // pose look grounded. Resolved per-cell so a ground creature can mark a
+  // single leap/pounce frame airborne via a per-cell override; the AI
+  // sheet-QC can set this when a pose reads airborne but sits grounded.
+  const assetAirborne = asset._airborne === true;
+  const resolveAirborne = (cellIndex, groupName) => {
+    const ovr = perAssetOverrides[String(cellIndex)] ?? perAssetOverrides[cellIndex];
+    if (ovr && typeof ovr.airborne === "boolean") return ovr.airborne;
+    // Flying creatures hover during action phases, but the DEATH sequence
+    // descends and lands (falling → lying on the ground) — so death is
+    // grounded by default even for fliers. A per-cell override (or the AI
+    // sheet-QC) can force a specific death frame back airborne.
+    return assetAirborne && groupName !== "death";
+  };
+  // How far an airborne frame is lifted ABOVE the grounded baseline, as a
+  // fraction of cell height. A MODEST lift (not a relocation to cell
+  // center): the creature otherwise sits where a grounded frame would, so
+  // the animation reads as the same creature hopping/taking off and
+  // landing — "a little above the idle frame", not teleporting upward.
+  const AIRBORNE_LIFT_FRAC = 0.18;
 
   const aspectWarnings = [];
   const clipWarnings = [];
+  const stripNormalizations = [];
+  const stripHoleRepairs = [];
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "assets-groups-"));
   try {
     const stripJobs = groupResolutions.map(({ groupName, file }) => ({
@@ -660,6 +765,68 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
         }
       }
 
+      // Deterministic strip-resolution normalization (2026-05-29).
+      // image_gen returns strips at an arbitrary scale (commonly 2× the
+      // 1086×362 seed template), and the codex agent's downscale back to
+      // template size is NON-DETERMINISTIC — an auto-regen session can
+      // leave its strip at 2× while a sibling strip stayed 1×. The
+      // per-cell size normalization (Pass 1.4 / Pass 2) compares torso
+      // MASS (raw opaque-pixel counts) against a cross-strip median; a 2×
+      // strip carries ~4× the pixel mass for the SAME creature, so mixing
+      // scales poisons the median — 1× cells read as "tiny", the sheet-QC
+      // oscillates, and bogus target_fill overrides get written. Resizing
+      // every strip to a uniform LAYOUT_STRIP_H height (aspect preserved)
+      // restores one pixels-per-creature scale across all four groups
+      // before any measurement runs. Canonical strips are a no-op; opt out
+      // with --no-strip-normalize.
+      if (!flags["no-strip-normalize"] && job.stripH > 0 && job.stripH !== LAYOUT_STRIP_H) {
+        const normPath = path.join(tmpDir, `norm-${job.label}.png`);
+        const rs = spawnSync(
+          "magick",
+          [job.stripPath, "-filter", "Lanczos", "-resize", `x${LAYOUT_STRIP_H}`, "+repage", normPath],
+          { encoding: "utf8" },
+        );
+        if (rs.status === 0 && (await pathExists(normPath))) {
+          const nid = spawnSync("magick", ["identify", "-format", "%w %h", normPath], { encoding: "utf8" });
+          const nparts = nid.status === 0 ? nid.stdout.trim().split(/\s+/).map(Number) : [];
+          if (nparts.length === 2 && nparts[0] > 0 && nparts[1] > 0) {
+            stripNormalizations.push(
+              `group "${job.label}" ${job.stripW}x${job.stripH} → ${nparts[0]}x${nparts[1]}`,
+            );
+            job.stripPath = normPath;
+            job.stripW = nparts[0];
+            job.stripH = nparts[1];
+          }
+        } else {
+          process.stderr.write(`[strip-normalize] group "${job.label}" resize failed: ${rs.stderr || rs.stdout}\n`);
+        }
+      }
+
+      // Interior-hole repair (2026-05-31). The chroma-key can punch
+      // transparent holes INTO the creature wherever its body colours drift
+      // within the key's fuzz radius — the auroral hound's teal/azure aurora
+      // streaks vs a GREEN key dropped 4-7% of the torso to a see-through
+      // "transparent head". Fill TRUE interior holes (transparent pixels fully
+      // ENCLOSED by body, NOT reachable from the strip border, so leg gaps and
+      // concavities are preserved) BEFORE any measurement or compositing, so
+      // the repaired silhouette is what gets measured AND rendered. This is
+      // chroma- and creature-agnostic — the only robust extraction fix where
+      // no single key colour is collision-free for a multi-hue subject. A
+      // clean strip is a no-op. Opt out with --no-hole-fill (shared with the
+      // legacy per-cell morphology Close below).
+      if (!flags["no-hole-fill"] && job.stripPath) {
+        const repairedPath = path.join(tmpDir, `holefill-${job.label}.png`);
+        const rep = repairImageHoles(job.stripPath, repairedPath, {});
+        if (rep.ok && rep.holePx > 0) {
+          stripHoleRepairs.push(
+            `group "${job.label}" filled ${rep.holePx}px (${(rep.holePx / Math.max(1, rep.bodyPx) * 100).toFixed(2)}% of body) in ${rep.passes} pass(es)${rep.skippedRegions ? `; left ${rep.skippedRegions} oversized region(s) as genuine gaps` : ""}`,
+          );
+          job.stripPath = repairedPath;
+        } else if (!rep.ok) {
+          process.stderr.write(`[hole-fill] group "${job.label}" skipped (${rep.reason}); using unrepaired strip\n`);
+        }
+      }
+
       if (job.stripW > 0 && job.stripH > 0) {
         const cw = Math.floor(job.stripW / job.cells.length);
         for (let i = 0; i < job.cells.length; i += 1) {
@@ -692,6 +859,219 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
       }
     }
 
+    // Pass 1.4: per-cell torso geometry, shared by the responsive cell-
+    // sizing (1.5) and the per-cell normalize (2) so they agree. We anchor
+    // the scale on PERCEIVED SIZE = a blend of the body DIAGONAL (bounding
+    // extent) and the body MASS (eroded torso pixels). Diagonal alone
+    // equalizes the bbox but leaves dynamic / foreshortened poses (same
+    // bbox, less mass) reading SMALL; folding in mass — calibrated per-
+    // sheet so dense creatures aren't shrunk, clamped so a flat death pose
+    // can't balloon — makes every frame read as the same creature size.
+    const cellMeas = new Map(); // index -> { fullW, fullH, fullMax, bodyDiag, massPx }
+    const cellGroup = new Map(); // index -> group ordinal (which strip / image_gen call)
+    const groupMassDiams = new Map(); // group ordinal -> massDiam[] (per-call scale samples)
+    const massRatios = [];
+    for (let groupIdx = 0; groupIdx < stripJobs.length; groupIdx += 1) {
+      const job = stripJobs[groupIdx];
+      if (job.stripW <= 0 || job.stripH <= 0) continue;
+      const cw = Math.floor(job.stripW / job.cells.length);
+      for (let i = 0; i < job.cells.length; i += 1) {
+        const cropSpec = `${cw}x${job.stripH}+${i * cw}+0`;
+        const t = spawnSync(
+          "magick",
+          [job.stripPath, "-crop", cropSpec, "+repage",
+            "-channel", "A", "-level", alphaFloorSpec, "+channel",
+            ...holeFillOps,
+            "-background", "none", "-trim", "-format", "%w %h", "info:"],
+          { encoding: "utf8" },
+        );
+        const tp = t.status === 0 ? t.stdout.trim().split(/\s+/).map(Number) : [0, 0];
+        const fullW = tp[0] || 0;
+        const fullH = tp[1] || 0;
+        const fullMax = Math.max(1, fullW, fullH);
+        const er = bodyErosionRadius(Math.max(1, Math.min(fullW || fullMax, fullH || fullMax)));
+        const body = bodyExtent(job.stripPath, cropSpec, { alphaThresholdPct: 50, erosionRadius: er });
+        const bodyDiag = bodyDiagonal(body) || fullMax;
+        const massPx = bodyMass(job.stripPath, cropSpec, { alphaThresholdPct: 50, erosionRadius: er }) || 0;
+        cellMeas.set(job.cells[i].index, { fullW, fullH, fullMax, bodyDiag, massPx });
+        cellGroup.set(job.cells[i].index, groupIdx);
+        if (massPx > 0) {
+          const md = 2 * Math.sqrt(massPx / Math.PI);
+          if (!groupMassDiams.has(groupIdx)) groupMassDiams.set(groupIdx, []);
+          groupMassDiams.get(groupIdx).push(md);
+        }
+        if (massPx > 0 && bodyDiag > 0) massRatios.push((2 * Math.sqrt(massPx / Math.PI)) / bodyDiag);
+      }
+    }
+    // Anchor PURELY on torso MASS (2026-05-28). The body bbox / diagonal
+    // is polluted by wings/tails/fur that spread differently every frame,
+    // so blending them in shrank a spread-wing pose's torso. Instead we
+    // size every frame so its eroded TORSO is the same — the wing/tail
+    // spread is ignored entirely (it just reaches into the cell padding).
+    // sheetMassRatio puts the torso on the diagonal's scale so absolute
+    // size is preserved; the clamp is relative to the MEDIAN TORSO (NOT
+    // the per-cell diagonal — that would let the wings back in) so a
+    // foreshortened pose (a lying death frame) renders at its natural,
+    // smaller size instead of being scaled up to match.
+    const sheetMassRatio = massRatios.length > 0 ? median(massRatios) : 0.5;
+    // Per-group scale calibration (2026-05-30). Each phase strip is a
+    // SEPARATE image_gen call, so the AI can draw the creature at a
+    // different absolute scale per call (an idle strip measured ~2× the
+    // locomotion strip's torso mass on auroral_hound). The per-frame clamp
+    // below only compresses cross-cell size to ±30%, so a whole-GROUP scale
+    // drift leaks through as "one phase bigger than the rest". Fix it where
+    // the drift is introduced — the per-call grouping — by aligning every
+    // group's MEDIAN torso to a robust cross-group reference (the median of
+    // the per-group medians, so a lone oversized group can't move it)
+    // BEFORE the clamp. Only each group's CENTER shifts; within-group
+    // per-frame variation (genuine foreshortening) is preserved by the
+    // clamp. sheetMassRatio is scale-invariant (massDiam and bodyDiag scale
+    // together within a group) so it stays on the raw measurements. Opt out
+    // with --no-group-scale-calibrate.
+    const cellCalibFactor = new Map(); // index -> scale-normalizing factor
+    if (!flags["no-group-scale-calibrate"] && groupMassDiams.size >= 2) {
+      const groupMedians = new Map();
+      for (const [gi, arr] of groupMassDiams) {
+        if (arr.length > 0) groupMedians.set(gi, median(arr));
+      }
+      const medianValues = [...groupMedians.values()].filter((d) => d > 0);
+      if (medianValues.length >= 2) {
+        const crossGroupRef = median(medianValues);
+        if (crossGroupRef > 0) {
+          for (const [gi, gMed] of groupMedians) {
+            if (!(gMed > 0)) continue;
+            const factor = Math.min(GROUP_CALIB_MAX, Math.max(GROUP_CALIB_MIN, crossGroupRef / gMed));
+            for (const [idx, group] of cellGroup) {
+              if (group === gi) cellCalibFactor.set(idx, factor);
+            }
+          }
+        }
+      }
+    }
+    const calibFactorFor = (index) => cellCalibFactor.get(index) ?? 1;
+    if (cellCalibFactor.size > 0) {
+      const byGroup = new Map();
+      for (const [idx, f] of cellCalibFactor) {
+        const gi = cellGroup.get(idx);
+        if (!byGroup.has(gi)) byGroup.set(gi, f);
+      }
+      const parts = [...byGroup.entries()]
+        .filter(([, f]) => Math.abs(f - 1) > 0.01)
+        .map(([gi, f]) => `${stripJobs[gi]?.label ?? `group${gi}`}×${f.toFixed(3)}`);
+      if (parts.length > 0) {
+        process.stdout.write(`[group-calibrate] aligned per-call scale drift: ${parts.join(", ")} (others ×1.000)\n`);
+      }
+    }
+    const massDiams = [...cellMeas.entries()]
+      .map(([idx, m]) => (m.massPx > 0 ? (2 * Math.sqrt(m.massPx / Math.PI)) * calibFactorFor(idx) : 0))
+      .filter((d) => d > 0);
+    const medianMassDiam = massDiams.length > 0 ? median(massDiams) : 0;
+    // Torso → size measure with per-group scale calibration + median
+    // clamp. The math (multiply onto the cross-group scale, clamp against
+    // the global median, divide the factor back out) lives in the pure,
+    // unit-tested calibratedBodyMeasure helper so the render-equalization
+    // invariant can't silently regress. Falls back to the body diagonal
+    // when the torso is unmeasurable.
+    const perceivedBodyMeasure = (bodyDiag, massPx, calibFactor = 1) => {
+      if (!(massPx > 0)) return bodyDiag;
+      const massDiam = 2 * Math.sqrt(massPx / Math.PI);
+      return calibratedBodyMeasure(massDiam, medianMassDiam, sheetMassRatio, calibFactor) || bodyDiag;
+    };
+
+    // Intra-phase silhouette-HEIGHT equalization (2026-06-01). Torso-mass
+    // scaling holds the BODY constant but lets a pose's silhouette HEIGHT
+    // vary, so an idle frame drawn with the head raised reads taller/bigger
+    // than its siblings even though its torso matches. WITHIN a phase (whose
+    // frames should read as one size) shrink any cell whose torso-scaled
+    // silhouette is a HEIGHT outlier — taller than the group median by more
+    // than HEIGHT_EQ_TOL — back toward that median. SHRINK-ONLY (never
+    // enlarge a compact pose into a balloon), capped at HEIGHT_EQ_FLOOR, and
+    // it SKIPS airborne frames (their lift is intentional). The comparison is
+    // per-group, so legitimate cross-PHASE height differences (a standing
+    // idle vs a lying death frame) are preserved. For the common case the
+    // extra height correlates with extra torso (a raised head adds both), so
+    // this also pulls the mass outlier into line — no body-pulse trade-off.
+    // Opt out with --no-height-equalize.
+    const cellHeightFactor = new Map();
+    if (!flags["no-height-equalize"]) {
+      const HEIGHT_EQ_TOL = 0.10;
+      const HEIGHT_EQ_FLOOR = 0.80;
+      // Only equalize LOOP phases, whose frames should all read as one size.
+      // The ONE-SHOT phases (combat, death) have INTENTIONAL height
+      // progression — a strike lunges, a death pose collapses (recoil → fall
+      // → lie) — so equalizing them would flatten the animation AND wrongly
+      // shrink the hit-recoil frame (which the death strip generates but the
+      // HIT sequence reuses).
+      const HEIGHT_EQ_PHASES = new Set(["idle", "locomotion"]);
+      const groupHeightProxies = new Map();
+      const cellHeightProxy = new Map();
+      for (const [idx, m] of cellMeas) {
+        if (!(m.fullH > 0)) continue;
+        const tf = cellTargetFill.get(idx) ?? DEFAULT_CELL_FILL;
+        const measure = perceivedBodyMeasure(m.bodyDiag, m.massPx, calibFactorFor(idx)) || m.fullMax;
+        if (!(measure > 0)) continue;
+        // Rendered silhouette height ∝ fullH × targetFill ÷ perceived-size.
+        const proxy = (m.fullH * tf) / measure;
+        cellHeightProxy.set(idx, proxy);
+        const g = cellGroup.get(idx);
+        if (!groupHeightProxies.has(g)) groupHeightProxies.set(g, []);
+        groupHeightProxies.get(g).push(proxy);
+      }
+      const groupMedianHeight = new Map();
+      for (const [g, arr] of groupHeightProxies) {
+        if (arr.length > 0) groupMedianHeight.set(g, median(arr));
+      }
+      for (const [idx, proxy] of cellHeightProxy) {
+        const g = cellGroup.get(idx);
+        const phaseName = stripJobs[g]?.label;
+        if (!HEIGHT_EQ_PHASES.has(phaseName)) continue; // skip one-shot phases
+        const med = groupMedianHeight.get(g);
+        if (!(med > 0)) continue;
+        if (resolveAirborne(idx, phaseName)) continue;
+        if (proxy > med * (1 + HEIGHT_EQ_TOL)) {
+          cellHeightFactor.set(idx, Math.max(HEIGHT_EQ_FLOOR, med / proxy));
+        }
+      }
+      const adjusted = [...cellHeightFactor.entries()].filter(([, f]) => f < 0.999);
+      if (adjusted.length > 0) {
+        process.stdout.write(`[height-equalize] shrank ${adjusted.length} tall intra-phase outlier(s) toward the group median: ${adjusted.map(([i, f]) => `cell ${i}×${f.toFixed(3)}`).join(", ")}\n`);
+      }
+    }
+    const heightFactorFor = (index) => cellHeightFactor.get(index) ?? 1;
+
+    // Fill-the-cell scale (2026-06-01). Anchoring the render scale on the
+    // generic role-default cell left every creature at ~50 % of its OWN
+    // (larger) per-asset cell — lots of wasted transparent padding, the unit
+    // reads small. Instead, size the creature so its LARGEST pose's full
+    // silhouette fills FILL_TARGET of the AUTHORED cell. Both inputs are
+    // FIXED — the content's max (full-silhouette ÷ torso) ratio and the
+    // manifest cell — so the scale is fixed and the largest pose fills < 100 %
+    // ⇒ the responsive pass never needs to grow ⇒ NO escalator (the runaway
+    // growth that naive "anchor on the current cell" causes for winged poses).
+    // The per-cell torso normalize + height-equalize still ride on top.
+    const FILL_TARGET = 0.88;
+    const authoredHiqCell = (hiqAsset._cell_dim ? parseDimString(hiqAsset._cell_dim) : null) ?? hiqRoleCell;
+    // Binding constraint: for each pose, the rendered full silhouette
+    // (= targetBodyDiag × fullMax/torso) must fit FILL_TARGET of the cell
+    // dimension ALONG that pose's max-axis — a WIDE pose fills the cell WIDTH,
+    // a TALL pose the HEIGHT (using cellMin for a wide creature in a non-square
+    // cell under-filled it). The smallest such limit sizes the whole sheet, so
+    // the binding pose fills FILL_TARGET and none overflows (⇒ no growth).
+    let bindingLimit = Infinity;
+    for (const [idx, m] of cellMeas) {
+      const measure = perceivedBodyMeasure(m.bodyDiag, m.massPx, calibFactorFor(idx)) || m.fullMax;
+      if (!(measure > 0) || !(m.fullMax > 0)) continue;
+      const ratio = m.fullMax / measure;
+      const cellDimAlongMax = (m.fullW >= m.fullH) ? authoredHiqCell.w : authoredHiqCell.h;
+      bindingLimit = Math.min(bindingLimit, cellDimAlongMax / ratio);
+    }
+    // targetBodyDiag = FILL × bindingLimit; and targetBodyDiag = anchor ×
+    // DEFAULT_CELL_FILL × BODY_DIAG_CAL, so solve for the anchor. Falls back
+    // to the role default when the content is unmeasurable.
+    const fillScaleAnchorMin = (Number.isFinite(bindingLimit) && bindingLimit > 0)
+      ? Math.max(1, (FILL_TARGET * bindingLimit) / (DEFAULT_CELL_FILL * BODY_DIAG_CAL))
+      : Math.min(hiqRoleCell.w, hiqRoleCell.h);
+
     // Pass 1.5 (responsive-cell mode only): measure the post-alpha-floor
     // bbox of every cell, project what its scaled size would be in the
     // CURRENT hi-Q cell, and grow hiqCell + runtimeCell if any cell's
@@ -721,7 +1101,7 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
       // POSE-AT-DESIRED-FILL relative to the role default, then locks
       // in. Subsequent assemble calls observe the same projection and
       // don't grow further.
-      const baseHiQCellMin = Math.min(hiqRoleCell.w, hiqRoleCell.h);
+      const baseHiQCellMin = fillScaleAnchorMin;
       let needW = hiqRoleCell.w;
       let needH = hiqRoleCell.h;
       for (const job of stripJobs) {
@@ -729,34 +1109,21 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
         const cw = Math.floor(job.stripW / job.cells.length);
         for (let i = 0; i < job.cells.length; i += 1) {
           const cellSpec = job.cells[i];
-          const xOff = i * cw;
-          // Measure post-floor bbox: crop the slice, apply the same 20%
-          // alpha-floor the assembler uses, ask magick for the page
-          // geometry post-trim. Format %@ → "WxH+x+y".
-          const probe = spawnSync(
-            "magick",
-            [
-              job.stripPath,
-              "-crop", `${cw}x${job.stripH}+${xOff}+0`, "+repage",
-              "-channel", "A", "-level", alphaFloorSpec, "+channel",
-              "-background", "none", "-trim", "+repage",
-              "-format", "%w %h", "info:",
-            ],
-            { encoding: "utf8" },
-          );
-          if (probe.status !== 0) continue;
-          const parts = probe.stdout.trim().split(/\s+/).map(Number);
-          if (parts.length !== 2 || !(parts[0] > 0) || !(parts[1] > 0)) continue;
-          const bboxW = parts[0];
-          const bboxH = parts[1];
+          const meas = cellMeas.get(cellSpec.index);
+          if (!meas || !(meas.fullW > 0) || !(meas.fullH > 0)) continue;
           const tf = cellTargetFill.get(cellSpec.index) ?? DEFAULT_CELL_FILL;
           const pad = cellPadding.get(cellSpec.index) ?? DEFAULT_CELL_PADDING;
           // Project against ROLE DEFAULT, not current cell — stable.
           const usableMin = Math.max(1, baseHiQCellMin - 2 * pad);
-          const targetMax = Math.max(1, usableMin * tf);
-          const scale = targetMax / Math.max(bboxW, bboxH);
-          const projW = Math.ceil(bboxW * scale) + 2 * pad;
-          const projH = Math.ceil(bboxH * scale) + 2 * pad;
+          // Body fills tf of the cell, measured by PERCEIVED SIZE (diagonal
+          // blended with mass); the cell is then sized to fit the FULL
+          // silhouette at that scale (spread wings/tails get room rather
+          // than shrinking the body). Mirrors Pass 2 so sizing + render agree.
+          const bodyTargetDiag = Math.max(1, usableMin * tf * BODY_DIAG_CAL * heightFactorFor(cellSpec.index));
+          const measure = perceivedBodyMeasure(meas.bodyDiag, meas.massPx, calibFactorFor(cellSpec.index)) || meas.fullMax;
+          const scale = bodyTargetDiag / measure;
+          const projW = Math.ceil(meas.fullW * scale) + 2 * pad;
+          const projH = Math.ceil(meas.fullH * scale) + 2 * pad;
           if (projW > needW) needW = projW;
           if (projH > needH) needH = projH;
         }
@@ -770,15 +1137,22 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
       // extends horizontally without disturbing height-fit for tall peers.
       // Bidirectional: SHRINK as well as grow. The cell is sized to fit
       // the current set of projected bboxes (anchored on role default),
-      // with the ROLE DEFAULT cell as the FLOOR (never go smaller than
-      // the role default). Bidirectional response means lowering a
-      // per-cell target_fill on the next assemble call actually shrinks
-      // the cell back — without this, cells ratchet up monotonically
-      // and operators can't undo accidental over-bumps.
+      // with the FLOOR being the LARGER of the role default and the
+      // creature's declared per-asset cell. Standard creatures declare
+      // the role default, so they shrink back to it (operators can undo
+      // accidental over-bumps). Deliberately-larger creatures (e.g. a
+      // T7 "big-flying-elite" phoenix at 192×144 vs the 128×96 role
+      // default) declare a bigger _cell_dim and must NOT be shrunk to
+      // the generic role default — `declaredRuntime` keeps them big.
+      // (2026-05-28: before this, the floor was role-default only, which
+      // silently downsized every above-default creature on re-assembly.)
+      const declaredRuntime = (asset._cell_dim ? parseDimString(asset._cell_dim) : null) ?? roleCell;
+      const cellFloorW = Math.max(roleCell.w, declaredRuntime.w);
+      const cellFloorH = Math.max(roleCell.h, declaredRuntime.h);
       const projectedRuntimeW = Math.ceil(needW / 2 / ROUND_TO) * ROUND_TO;
       const projectedRuntimeH = Math.ceil(needH / 2 / ROUND_TO) * ROUND_TO;
-      const responsiveRuntimeW = Math.max(roleCell.w, projectedRuntimeW);
-      const responsiveRuntimeH = Math.max(roleCell.h, projectedRuntimeH);
+      const responsiveRuntimeW = Math.max(cellFloorW, projectedRuntimeW);
+      const responsiveRuntimeH = Math.max(cellFloorH, projectedRuntimeH);
       const responsiveW = responsiveRuntimeW * 2;
       const responsiveH = responsiveRuntimeH * 2;
       if (responsiveW !== hiqCell.w || responsiveH !== hiqCell.h) {
@@ -841,11 +1215,19 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
         // character at its desired enlargement), it doesn't re-amplify
         // the character. Without --responsive-cell, falls back to the
         // current cell dim (legacy behavior).
-        const scaleAnchorMin = flags["responsive-cell"]
-          ? Math.min(hiqRoleCell.w, hiqRoleCell.h)
-          : Math.min(hiqCell.w, hiqCell.h);
+        //
+        // 2026-05-28: in the body-anchor path `targetMax` is the BODY
+        // target — the eroded body's longest axis is scaled to it, and
+        // the full silhouette (wings/tail/limbs) is sized proportionally
+        // around it (see bodyAnchoredFullMax). The legacy full-silhouette
+        // path below still treats targetMax as the full-silhouette target.
+        const scaleAnchorMin = fillScaleAnchorMin;
         const usableMin = Math.max(1, scaleAnchorMin - 2 * padding);
-        const targetMax = Math.max(1, Math.round(usableMin * tf));
+        // heightFactorFor applies the intra-phase height-equalization shrink
+        // (≤1) to the scale target — feeds BOTH the legacy full-silhouette
+        // path (targetMax) and the body-anchor path (targetBodyDiag derives
+        // from targetMax), so the correction lands once regardless of mode.
+        const targetMax = Math.max(1, Math.round(usableMin * tf * heightFactorFor(cellSpec.index)));
         const framed = path.join(tmpDir, `cell-${job.label}-${i}.png`);
         // Alpha-floor on the source slice BEFORE trim+resize. Solves
         // two problems at once:
@@ -888,6 +1270,7 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
               job.stripPath,
               "-crop", `${cw}x${job.stripH}+${xOff}+0`, "+repage",
               "-channel", "A", "-level", alphaFloorSpec, "+channel",
+              ...holeFillOps,
               "-background", "none", "-trim", "+repage",
               "-filter", "Lanczos", "-resize", `${targetMax}x${targetMax}`,
               "-gravity", "south", "-extent", hiqCellSpec,
@@ -900,17 +1283,46 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
             process.exit(1);
           }
         } else {
-          // Body-anchor path: prescale → measure body-bbox → composite
-          // onto cell canvas at offset that puts body-center at cell.w/2.
-          const prescalePath = path.join(tmpDir, `prescale-${job.label}-${i}.png`);
-          const r1 = spawnSync(
+          // Body-anchor path: trim → measure body → resize so the BODY
+          // (not the full silhouette) hits targetMax → composite onto the
+          // cell canvas with the body-center at cell.w/2. Keeps the
+          // creature's perceived size identical across frames; wings,
+          // tails and extended limbs reach into the surrounding padding
+          // instead of shrinking the body.
+          const trimmedPath = path.join(tmpDir, `trim-${job.label}-${i}.png`);
+          const rTrim = spawnSync(
             "magick",
             [
               job.stripPath,
               "-crop", `${cw}x${job.stripH}+${xOff}+0`, "+repage",
               "-channel", "A", "-level", alphaFloorSpec, "+channel",
+              ...holeFillOps,
               "-background", "none", "-trim", "+repage",
-              "-filter", "Lanczos", "-resize", `${targetMax}x${targetMax}`,
+              trimmedPath,
+            ],
+            { encoding: "utf8" },
+          );
+          if (rTrim.status !== 0) {
+            process.stderr.write(`magick cell ${job.label}-${i} (index ${cellSpec.index}) trim failed: ${rTrim.stderr || rTrim.stdout}\n`);
+            process.exit(1);
+          }
+          // Reuse the shared Pass-1.4 measurements (same crop pipeline) so
+          // the cell-sizing and the render agree. Anchor on PERCEIVED SIZE
+          // (body diagonal blended with mass) → the full-silhouette resize.
+          const meas = cellMeas.get(cellSpec.index);
+          const trimDims = identifyDimensions(trimmedPath);
+          const fullMaxSrc = meas?.fullMax ?? Math.max(1, trimDims?.w ?? targetMax, trimDims?.h ?? targetMax);
+          const measure = meas
+            ? (perceivedBodyMeasure(meas.bodyDiag, meas.massPx, calibFactorFor(cellSpec.index)) || meas.fullMax)
+            : bodyDiagonal(bodyExtent(trimmedPath, null, { alphaThresholdPct: 50, erosionRadius: bodyErosionRadius(Math.min(trimDims?.w ?? fullMaxSrc, trimDims?.h ?? fullMaxSrc)) }));
+          const targetBodyDiag = Math.round(targetMax * BODY_DIAG_CAL); // targetMax already carries heightFactorFor
+          const fullResizeMax = bodyAnchoredFullMax(fullMaxSrc, measure, targetBodyDiag);
+          const prescalePath = path.join(tmpDir, `prescale-${job.label}-${i}.png`);
+          const r1 = spawnSync(
+            "magick",
+            [
+              trimmedPath,
+              "-filter", "Lanczos", "-resize", `${fullResizeMax}x${fullResizeMax}`,
               prescalePath,
             ],
             { encoding: "utf8" },
@@ -945,14 +1357,25 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
           // Either case: geometry-X = -bodyOffsetInPrescale (signed).
           const bodyOffsetInPrescale = Math.round(bodyCenterX - prescaleW / 2);
           const geomX = -bodyOffsetInPrescale; // negate so positive geomX = right
-          const geomSign = geomX >= 0 ? "+" : "";
+          const gx = `${geomX >= 0 ? "+" : ""}${geomX}`;
+          // Vertical anchor. Default: south gravity, feet on the cell
+          // baseline (+0) — the creature stands on the ground. Airborne
+          // frames keep south gravity but lift MODESTLY (south +Y raises
+          // the image above the baseline), so the pose reads as off the
+          // ground a little while staying the same creature in the same
+          // place — a takeoff/landing, not a relocation to mid-cell.
+          const gravity = "south";
+          let gy = "+0";
+          if (resolveAirborne(cellSpec.index, job.label)) {
+            gy = `+${Math.round(hiqCell.h * AIRBORNE_LIFT_FRAC)}`;
+          }
           const r2 = spawnSync(
             "magick",
             [
               "-size", hiqCellSpec, "xc:none",
               prescalePath,
-              "-gravity", "south",
-              "-geometry", `${geomSign}${geomX}+0`,
+              "-gravity", gravity,
+              "-geometry", `${gx}${gy}`,
               "-composite",
               framed,
             ],
@@ -1003,6 +1426,14 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 
+  if (stripHoleRepairs.length > 0) {
+    process.stdout.write(`\n[hole-fill] repaired chroma-key casualties (interior transparent holes) on ${stripHoleRepairs.length} strip(s):\n`);
+    for (const h of stripHoleRepairs) process.stdout.write(`   ·  ${h}\n`);
+  }
+  if (stripNormalizations.length > 0) {
+    process.stdout.write(`\n[strip-normalize] resized ${stripNormalizations.length} strip(s) to uniform height ${LAYOUT_STRIP_H}px (so cross-cell torso-mass medians are comparable):\n`);
+    for (const n of stripNormalizations) process.stdout.write(`   ·  ${n}\n`);
+  }
   if (aspectWarnings.length > 0) {
     const label = flags.strict ? "FAIL" : "WARN";
     process.stdout.write(`\n[${label}] group strip aspect ratio off-target:\n`);
@@ -1054,12 +1485,29 @@ async function cmdAssembleGroups({ asset, manifest, all, sg, flags, groupsArg })
         }
       }
       await fs.writeFile(manifestAbs, `${JSON.stringify(manifestOnDisk, null, 2)}\n`, "utf8");
-      // Mutate in-memory copies too so downstream validate calls see
-      // the new dims (asset/hiqAsset are references into `manifest`).
+      // Mutate the in-memory state so the downstream validateAsset calls
+      // see the new dims. `asset`/`hiqAsset` are SHALLOW COPIES produced
+      // by flattenAssets ({ ...defaults, ...asset }), NOT references into
+      // `manifest` — so we must also update the nested manifest entries.
+      // The hi-Q uniform-downscale check re-flattens `manifest` to read
+      // the sibling runtime _cell_dim; without this it reads the stale
+      // pre-grow dim and falsely flags a non-uniform downscale (exit 1)
+      // even though the written sheet + on-disk manifest are correct.
       asset._dim = expectedRuntimeDim;
       asset._cell_dim = expectedRuntimeCell;
       hiqAsset._dim = expectedHiqDim;
       hiqAsset._cell_dim = expectedHiqCell;
+      for (const pack of manifest.packs ?? []) {
+        for (const a of pack.assets ?? []) {
+          if (a.id === asset.id) {
+            a._dim = expectedRuntimeDim;
+            a._cell_dim = expectedRuntimeCell;
+          } else if (a.id === hiqAsset.id) {
+            a._dim = expectedHiqDim;
+            a._cell_dim = expectedHiqCell;
+          }
+        }
+      }
       process.stdout.write(`[responsive-cell] synced manifest: ${asset.id} → ${expectedRuntimeDim} (${expectedRuntimeCell}); ${hiqAsset.id} → ${expectedHiqDim} (${expectedHiqCell})\n`);
     }
   }
@@ -1719,12 +2167,28 @@ async function cmdFlipCell({ positional, flags }) {
 async function cmdOverrideCell({ positional, flags }) {
   const assetId = positional[0];
   if (!assetId) {
-    process.stderr.write("Usage: assets override-cell <asset-id> --cell=<index> [--target-fill=<f>] [--multiply-target-fill=<factor>] [--padding-px=<n>] [--direction=left|right]\n");
+    process.stderr.write("Usage: assets override-cell <asset-id> --cell=<index> [--target-fill=<f>] [--multiply-target-fill=<factor>] [--padding-px=<n>] [--direction=left|right] [--airborne=true|false]\n       assets override-cell <asset-id> --cell=<index> --clear        # remove one cell's override\n       assets override-cell <asset-id> --clear-all                   # remove the whole override map\n");
     process.exit(2);
   }
+  // --clear removes one cell's override; --clear-all removes the whole
+  // per-cell override map for this asset. Both follow the same
+  // read→mutate→atomic-rewrite path as the merge below — the sanctioned
+  // way to reset overrides the sheet-QC may have polluted (e.g. a
+  // resolution-poisoned cross-cell median writing target_fill=0.115 into
+  // an idle cell) without hand-editing the restricted manifest.
+  const clearAll = flags["clear-all"] === true;
+  const clearOne = flags.clear === true;
   const cellIdx = Number.parseInt(flags.cell ?? "NaN", 10);
-  if (!Number.isInteger(cellIdx) || cellIdx < 0) {
+  // --clear-all is map-wide and needs no cell index; everything else
+  // (including single-cell --clear) requires one.
+  if (!clearAll && (!Number.isInteger(cellIdx) || cellIdx < 0)) {
     process.stderr.write("--cell=<index> is required (non-negative integer)\n");
+    process.exit(2);
+  }
+  const hasUpdateFlag = ["target-fill", "multiply-target-fill", "padding-px", "direction", "airborne"]
+    .some((k) => flags[k] !== undefined);
+  if ((clearAll || clearOne) && hasUpdateFlag) {
+    process.stderr.write("--clear / --clear-all cannot be combined with --target-fill / --multiply-target-fill / --padding-px / --direction / --airborne\n");
     process.exit(2);
   }
   const update = {};
@@ -1764,8 +2228,20 @@ async function cmdOverrideCell({ positional, flags }) {
     }
     update.direction = flags.direction;
   }
-  if (Object.keys(update).length === 0) {
-    process.stderr.write("at least one of --target-fill, --multiply-target-fill, --padding-px, --direction must be set\n");
+  // Per-cell airborne override: forces this frame to hover (body-center
+  // vertical anchor) or sit grounded (feet-on-baseline), overriding the
+  // per-asset _airborne default. The sheet-QC sets this when a pose reads
+  // airborne (flight/leap) but is placed grounded, or vice versa.
+  if (flags.airborne !== undefined) {
+    const v = String(flags.airborne).toLowerCase();
+    if (v !== "true" && v !== "false") {
+      process.stderr.write(`--airborne must be "true" or "false" (got ${flags.airborne})\n`);
+      process.exit(2);
+    }
+    update.airborne = v === "true";
+  }
+  if (!clearAll && !clearOne && Object.keys(update).length === 0) {
+    process.stderr.write("at least one of --target-fill, --multiply-target-fill, --padding-px, --direction, --airborne (or --clear / --clear-all) must be set\n");
     process.exit(2);
   }
   const manifestAbs = manifestPath();
@@ -1788,6 +2264,34 @@ async function cmdOverrideCell({ positional, flags }) {
   if (!target) {
     process.stderr.write(`Unknown asset id: ${assetId}\n`);
     process.exit(1);
+  }
+  // Clear paths short-circuit before the map is lazily created so
+  // --clear-all on an asset with no overrides is a no-op, not a write.
+  if (clearAll) {
+    const had = target._painted_cells_overrides && typeof target._painted_cells_overrides === "object"
+      ? Object.keys(target._painted_cells_overrides).length
+      : 0;
+    if (had > 0) {
+      delete target._painted_cells_overrides;
+      await fs.writeFile(manifestAbs, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+      process.stdout.write(`override-cell ${assetId}: cleared all ${had} per-cell override(s)\n`);
+    } else {
+      process.stdout.write(`override-cell ${assetId}: no per-cell overrides to clear\n`);
+    }
+    return;
+  }
+  if (clearOne) {
+    const key = String(cellIdx);
+    const map = target._painted_cells_overrides;
+    if (map && typeof map === "object" && Object.prototype.hasOwnProperty.call(map, key)) {
+      delete map[key];
+      if (Object.keys(map).length === 0) delete target._painted_cells_overrides;
+      await fs.writeFile(manifestAbs, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+      process.stdout.write(`override-cell ${assetId} cell ${cellIdx}: cleared\n`);
+    } else {
+      process.stdout.write(`override-cell ${assetId} cell ${cellIdx}: no override to clear\n`);
+    }
+    return;
   }
   if (!target._painted_cells_overrides || typeof target._painted_cells_overrides !== "object") {
     target._painted_cells_overrides = {};
@@ -1813,6 +2317,99 @@ async function cmdOverrideCell({ positional, flags }) {
   target._painted_cells_overrides[String(cellIdx)] = merged;
   await fs.writeFile(manifestAbs, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   process.stdout.write(`override-cell ${assetId} cell ${cellIdx}: ${JSON.stringify(merged)}\n`);
+}
+
+// `assets:resolve-chroma <asset-id> --chroma=<name> --reason=<text>
+//                                  [--unit-work=<dir>] [--persist-chroma]
+//                                  [--swap-count=<n>] [--json]`
+//
+// Persist a chroma resolution for a UNIT. Always writes the sidecar
+// at <unit-work>/chroma.json (when --unit-work is supplied);
+// optionally also writes back to the manifest's per-asset `_chroma`
+// field via the same atomic read→mutate→write pattern as
+// cmdOverrideCell.
+//
+// The asset id must be a unit-scoped asset (unit:<slug>:<role>). The
+// chroma resolution is per-UNIT and shared across all the unit's
+// roles (sprite, portrait, icon, animset).
+async function cmdResolveChroma({ positional, flags }) {
+  const assetId = positional[0];
+  if (!assetId) {
+    process.stderr.write("Usage: assets resolve-chroma <asset-id> --chroma=<name> --reason=<text> [--unit-work=<dir>] [--persist-chroma] [--swap-count=<n>] [--json]\n");
+    process.exit(2);
+  }
+  const chroma = typeof flags.chroma === "string" ? flags.chroma : null;
+  if (!chroma) {
+    process.stderr.write("--chroma=<name> is required (e.g. green|magenta|blue)\n");
+    process.exit(2);
+  }
+  const reason = typeof flags.reason === "string" ? flags.reason : "";
+  const swapCount = flags["swap-count"] !== undefined ? Number.parseInt(flags["swap-count"], 10) : 0;
+  const unitWorkAbs = flags["unit-work"]
+    ? (path.isAbsolute(flags["unit-work"]) ? flags["unit-work"] : path.resolve(process.cwd(), flags["unit-work"]))
+    : null;
+  const persistChroma = Boolean(flags["persist-chroma"]);
+  if (!unitWorkAbs && !persistChroma) {
+    process.stderr.write("Pass --unit-work=<dir> (writes sidecar) or --persist-chroma (writes manifest) or both\n");
+    process.exit(2);
+  }
+  const manifest = await loadManifest();
+  const all = flattenAssets(manifest);
+  const asset = all.find((a) => a.id === assetId);
+  if (!asset) {
+    process.stderr.write(`Unknown asset id: ${assetId}\n`);
+    process.exit(1);
+  }
+  const result = { assetId, chosen: chroma, reason, swap_count: swapCount, sidecar: null, manifestUpdated: false };
+  if (unitWorkAbs) {
+    const written = await writeChromaSidecar(unitWorkAbs, {
+      chosen: chroma,
+      reason,
+      swap_count: swapCount,
+      candidate_scores: null,
+    });
+    result.sidecar = { path: path.relative(process.cwd(), path.join(unitWorkAbs, "chroma.json")) || path.join(unitWorkAbs, "chroma.json"), payload: written };
+  }
+  if (persistChroma) {
+    // Mirror cmdOverrideCell's read→mutate→atomic-write pattern.
+    const manifestAbs = manifestPath();
+    if (!(await pathExists(manifestAbs))) {
+      process.stderr.write(`Manifest not found at ${path.relative(repoRoot, manifestAbs) || manifestAbs}\n`);
+      process.exit(1);
+    }
+    const manifestRaw = await readUtf8(manifestAbs);
+    const manifestDisk = JSON.parse(manifestRaw);
+    // Update EVERY asset of this unit so sprite/portrait/icon/animset
+    // all share the resolved chroma. The unit slug is parsed from the
+    // asset id (unit:<slug>:<role>).
+    const parts = assetId.split(":");
+    if (parts[0] !== "unit" || parts.length < 3) {
+      process.stderr.write(`--persist-chroma requires a unit-scoped asset id (unit:<slug>:<role>); got ${assetId}\n`);
+      process.exit(2);
+    }
+    const unitSlug = parts[1];
+    const updatedIds = [];
+    for (const pack of manifestDisk.packs ?? []) {
+      for (const a of pack.assets ?? []) {
+        if (typeof a.id !== "string" || !a.id.startsWith(`unit:${unitSlug}:`)) continue;
+        if (a._chroma === chroma) continue;
+        a._chroma = chroma;
+        updatedIds.push(a.id);
+      }
+    }
+    await fs.writeFile(manifestAbs, `${JSON.stringify(manifestDisk, null, 2)}\n`, "utf8");
+    result.manifestUpdated = true;
+    result.manifestUpdatedAssets = updatedIds;
+  }
+  if (flags.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    const bits = [];
+    if (result.sidecar) bits.push(`sidecar=${result.sidecar.path}`);
+    if (result.manifestUpdated) bits.push(`manifest=updated (${(result.manifestUpdatedAssets ?? []).length} assets)`);
+    process.stdout.write(`resolve-chroma ${assetId} → ${chroma} (swap_count=${swapCount}): ${bits.join(", ")}\n`);
+    if (reason) process.stdout.write(`  reason: ${reason}\n`);
+  }
 }
 
 // `assets:regen-group <asset-id> --group=<name> [--apply] [--dry-run]
@@ -1879,6 +2476,109 @@ async function cmdRegenGroup({ positional, flags }) {
     process.exit(r.status ?? 1);
   }
   process.stdout.write(`[regen-group] codex driver exited OK; new strip should be at .tmp/<date>/${slug}/sprite/group-N-${group}.png\n`);
+}
+
+// `assets:gate-group <strip-path> --group=<name> [--cells=<N>]
+//                          [--body-plan=quadruped|biped|flyer]
+//                          [--debug-dir=<path>] [--no-debug-bundle] [--json]`
+// DETERMINISTIC pre-assembly frame gate for one group strip. Computes
+// per-cell "main points" (mass, centroid, bbox, extent, vertical mass
+// profile, leg-band, left/right split) from the alpha silhouette and
+// reports STRUCTURAL findings — MISSING / DUPLICATE / SCALE_OUTLIER /
+// phase-motion / FLIP — without any vision/LLM call. `blocking` is true
+// when a defect needs a fresh image_gen (everything except FLIP). Exit
+// code: 0 if not blocking, 1 if blocking (so the driver can branch).
+async function cmdGateGroup({ positional, flags }) {
+  const strip = positional[0];
+  if (!strip) {
+    process.stderr.write("Usage: assets gate-group <strip-path> --group=<name> [--cells=<N>] [--body-plan=quadruped|biped|flyer] [--debug-dir=<path>] [--no-debug-bundle] [--json]\n");
+    process.exit(2);
+  }
+  const groupName = flags.group;
+  if (!groupName) {
+    process.stderr.write("--group=<name> is required (e.g. idle, locomotion, combat, death)\n");
+    process.exit(2);
+  }
+  const cells = Number.parseInt(flags.cells ?? "3", 10);
+  if (!Number.isInteger(cells) || cells < 1) {
+    process.stderr.write("--cells=<N> must be a positive integer (default 3)\n");
+    process.exit(2);
+  }
+  const bodyPlan = flags["body-plan"] ?? "quadruped";
+  if (!["quadruped", "biped", "flyer"].includes(bodyPlan)) {
+    process.stderr.write(`--body-plan must be quadruped|biped|flyer if set (got ${bodyPlan})\n`);
+    process.exit(2);
+  }
+  const stripAbs = path.isAbsolute(strip) ? strip : path.resolve(process.cwd(), strip);
+  if (!(await pathExists(stripAbs))) {
+    process.stderr.write(`strip file not found: ${stripAbs}\n`);
+    process.exit(1);
+  }
+  if (!magickAvailable()) {
+    process.stderr.write("ImageMagick (`magick` command) not found. Install: brew install imagemagick\n");
+    process.exit(1);
+  }
+  const dims = identifyDimensions(stripAbs);
+  if (!dims) {
+    process.stderr.write(`magick identify failed on ${stripAbs}\n`);
+    process.exit(1);
+  }
+  const cellW = Math.floor(dims.w / cells);
+  if (cellW <= 0) {
+    process.stderr.write(`strip width ${dims.w} too small for ${cells} cells\n`);
+    process.exit(1);
+  }
+  const stripAlpha = extractAlphaBuffer(stripAbs);
+  if (!stripAlpha || stripAlpha.length !== dims.w * dims.h) {
+    process.stderr.write(`failed to extract alpha buffer (got ${stripAlpha?.length} bytes, expected ${dims.w * dims.h})\n`);
+    process.exit(1);
+  }
+  const cellAlphaBuffers = sliceCellAlphas(stripAlpha, dims.w, dims.h, cells);
+  if (!cellAlphaBuffers) {
+    process.stderr.write("sliceCellAlphas failed\n");
+    process.exit(1);
+  }
+
+  const gate = gateGroup({ groupName, bodyPlan, cellAlphaBuffers, cellW, cellH: dims.h });
+  const report = {
+    generatedAt: new Date().toISOString(),
+    strip: path.relative(process.cwd(), stripAbs) || stripAbs,
+    dims,
+    cellW,
+    cells,
+    bodyPlan,
+    groupName,
+    blocking: gate.blocking,
+    findings: gate.findings,
+    // perCell keypoints minus the bulky profile array (kept in JSON only).
+    perCell: gate.perCell.map((k, i) => ({
+      index: i, mass: k.mass, centroid: k.centroid, bbox: k.bbox,
+      top: k.top, bottom: k.bottom, legBandMass: k.legBandMass,
+    })),
+  };
+
+  if (flags.json) {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } else {
+    process.stdout.write(`[gate-group] group=${groupName} body-plan=${bodyPlan} cells=${cells} blocking=${gate.blocking} findings=${gate.findings.length}\n`);
+    for (const f of gate.findings) {
+      process.stdout.write(`  ${f.type === "FLIP" ? "↔" : "✗"} ${f.type} cells=[${f.cells.join(",")}]: ${f.reason}\n`);
+    }
+    if (gate.findings.length === 0) process.stdout.write("  ✓ no structural defects\n");
+  }
+
+  if (!flags["no-debug-bundle"]) {
+    const label = flags.label || `${sanitizeForPath(groupName)}-${sanitizeForPath(path.basename(stripAbs, path.extname(stripAbs)))}`;
+    const debugDir = flags["debug-dir"]
+      ? (path.isAbsolute(flags["debug-dir"]) ? flags["debug-dir"] : path.resolve(process.cwd(), flags["debug-dir"]))
+      : defaultDebugDir(stripAbs, "assets-gate-group", label);
+    await fs.mkdir(debugDir, { recursive: true });
+    await fs.writeFile(path.join(debugDir, "gate.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
+    await fs.copyFile(stripAbs, path.join(debugDir, "strip.png"));
+    process.stderr.write(`[debug bundle] ${path.relative(process.cwd(), debugDir) || debugDir}\n`);
+  }
+
+  if (gate.blocking) process.exit(1);
 }
 
 // `assets:eval-animation <strip-path> --group=<name> [--cells=<N>]
@@ -2134,7 +2834,8 @@ async function extractPhaseStrip({ sheetAbs, phaseCells, cellW, cellH, outDir, p
 // across all phases.
 async function runAnimationFlowPass({
   assetId, manifest, asset, pattern, sheetAbs, cellW, cellH, debugDir,
-  codexBin, sandbox, bypassApprovals, timeoutSeconds,
+  agent = null, model = null,
+  codexBin, claudeBin, geminiBin, opencodeBin, sandbox, bypassApprovals, timeoutSeconds,
 }) {
   const byPhase = groupCellsByPhase(pattern.painted_cells);
   const allActions = [];
@@ -2163,9 +2864,10 @@ async function runAnimationFlowPass({
     if (debugDir) {
       await fs.writeFile(path.join(stripOutDir, `phase-${phaseName}-prompt.txt`), promptText, "utf8");
     }
-    const visionResult = await evalSheetWithCodex({
-      promptText, sheetPath: stripPath,
-      codexBin, sandbox, bypassApprovals, timeoutSeconds,
+    const visionResult = await evaluateImage({
+      agent, model,
+      promptText, imagePath: stripPath,
+      codexBin, claudeBin, geminiBin, opencodeBin, sandbox, bypassApprovals, timeoutSeconds,
     });
     if (!visionResult.ok) {
       phaseResults.push({ phase: phaseName, ok: false, reason: visionResult.reason });
@@ -2212,11 +2914,176 @@ async function runAnimationFlowPass({
 //
 // `--dry-prompt` builds the prompt and prints it WITHOUT spawning Codex.
 // Useful in tests and when debugging the prompt template.
+// `assets rekey-strip <raw-strip> --chroma=<name|hex> [--fuzz=<pct>] --out=<path>`
+// Conservative chroma key + adaptive despill on a RAW strip (replaces the
+// agent's edge-eating key). The key color comes from the unit's manifest
+// chroma — nothing hardcoded. See scripts/lib/chroma-rekey.mjs.
+async function cmdRekeyStrip({ positional, flags }) {
+  const raw = positional[0];
+  const out = flags.out;
+  if (!raw || !out || !(flags.chroma || flags["key-color"])) {
+    process.stderr.write("Usage: assets rekey-strip <raw-strip> --chroma=<green|magenta|blue|#hex> [--fuzz=<pct>] --out=<path>\n");
+    process.exit(2);
+  }
+  if (!magickAvailable()) { process.stderr.write("ImageMagick not found.\n"); process.exit(1); }
+  const rawAbs = path.isAbsolute(raw) ? raw : path.resolve(process.cwd(), raw);
+  const outAbs = path.isAbsolute(out) ? out : path.resolve(process.cwd(), out);
+  if (!(await pathExists(rawAbs))) { process.stderr.write(`raw strip not found: ${rawAbs}\n`); process.exit(1); }
+  const fuzzPct = flags.fuzz != null ? Number(flags.fuzz) : DEFAULT_REKEY_FUZZ_PCT;
+  const r = rekeyStrip(rawAbs, outAbs, { chroma: flags.chroma ?? flags["key-color"], fuzzPct });
+  if (!r.ok) { process.stderr.write(`rekey failed: ${r.reason ?? r.stderr}\n`); process.exit(1); }
+  process.stdout.write(`[rekey-strip] keyed ${path.relative(process.cwd(), rawAbs) || rawAbs} with ${r.keyHex} @ fuzz ${r.fuzzPct}% → ${path.relative(process.cwd(), outAbs) || outAbs}\n`);
+}
+
+// `assets equalize-groups <asset-id> [--blend=0.5] [--clamp=0.6,1.6]
+//                          [--apply] [--groups=<spec>] [--responsive-cell] [--json]`
+// DETERMINISTIC cross-group SIZE equalization (additive — leaves the
+// assembler's scale internals untouched). The assembler equalizes torso
+// MASS, but a compact pose (crouched death) and a stretched pose (running
+// locomotion) then read at very different ON-SCREEN sizes (idle rendered
+// ~½ of locomotion in the ash_hound regression). This pass measures each
+// cell's rendered "visible size" on the assembled sheet — a BLEND of
+// silhouette-area-linear and torso-diameter (`--blend`, 1.0 = pure area,
+// 0.0 = pure torso) — takes each animation group's median, and scales
+// every group to the cross-group reference by multiplying its cells'
+// `target_fill`. It is a ONE-SHOT direct computation, so it converges
+// immediately (no vision, no oscillation — the deterministic replacement
+// for the old sheet-QC size loop at the CROSS-group scale). Default
+// DRY-RUN; `--apply` writes the overrides; `--groups` also re-assembles.
+async function cmdEqualizeGroups({ positional, flags }) {
+  const assetId = positional[0];
+  if (!assetId) {
+    process.stderr.write("Usage: assets equalize-groups <asset-id> [--blend=0.5] [--clamp=0.6,1.6] [--apply] [--groups=<spec>] [--responsive-cell] [--json]\n");
+    process.exit(2);
+  }
+  const manifest = await loadManifest();
+  const asset = flattenAssets(manifest).find((a) => a.id === assetId);
+  if (!asset) { process.stderr.write(`Unknown asset id: ${assetId}\n`); process.exit(1); }
+  const sg = manifest.style_guide ?? {};
+  const role = sg.roles?.[asset._role];
+  const pattern = sg.animation_template?.minimum_viable_pattern;
+  if (!pattern?.painted_cells?.length) {
+    process.stderr.write("manifest pattern.painted_cells not found\n"); process.exit(1);
+  }
+  const { filePath: sheetAbs } = await resolveAssetFilePath(asset);
+  if (!(await pathExists(sheetAbs))) { process.stderr.write(`sheet not found: ${sheetAbs}\n`); process.exit(1); }
+  if (!magickAvailable()) { process.stderr.write("ImageMagick not found.\n"); process.exit(1); }
+
+  const roleCell = parseDimString(role?.dim_px) ?? { w: 128, h: 96 };
+  const cell = (asset._cell_dim ? parseDimString(asset._cell_dim) : null) ?? roleCell;
+  const blend = Math.min(1, Math.max(0, Number(flags.blend ?? "0.5")));
+  const clampParts = String(flags.clamp ?? "0.6,1.6").split(",").map(Number);
+  const clampLo = Number.isFinite(clampParts[0]) ? clampParts[0] : 0.6;
+  const clampHi = Number.isFinite(clampParts[1]) ? clampParts[1] : 1.6;
+
+  // --reset (idempotency): before measuring, clear any prior target_fill
+  // overrides (PRESERVING airborne) and reassemble a clean baseline, so a
+  // repeated run — e.g. re-regenerating a unit, where the driver re-invokes
+  // this each time — does NOT compound the multiplicative target_fill.
+  if (flags.reset && flags.apply) {
+    const ov = asset._painted_cells_overrides ?? {};
+    const airborneCells = Object.entries(ov).filter(([, v]) => v && v.airborne === true).map(([k]) => k);
+    const runReset = (a) => spawnSync(process.execPath, [path.join(repoRoot, "scripts", "assets.mjs"), ...a], { encoding: "utf8" });
+    runReset(["override-cell", assetId, "--clear-all"]);
+    for (const c of airborneCells) runReset(["override-cell", assetId, `--cell=${c}`, "--airborne=true"]);
+    if (flags.groups) {
+      const ra = ["assemble", assetId, `--groups=${flags.groups}`];
+      if (flags["responsive-cell"]) ra.push("--responsive-cell");
+      runReset(ra);
+    }
+  }
+
+  // Measure each cell's visible-size on the assembled runtime sheet.
+  const byGroup = new Map();
+  const perCell = [];
+  for (const c of pattern.painted_cells) {
+    const off = parsePixelOffset(c.pixel_offset);
+    if (!off) continue;
+    const col = Math.round(off.x / roleCell.w);
+    const row = Math.round(off.y / roleCell.h);
+    const cropSpec = `${cell.w}x${cell.h}+${col * cell.w}+${row * cell.h}`;
+    const area = silhouetteArea(sheetAbs, cropSpec) || 0;
+    const torso = bodyMass(sheetAbs, cropSpec, { alphaThresholdPct: 50 }) || 0;
+    const areaLin = Math.sqrt(area);
+    const torsoLin = torso > 0 ? 2 * Math.sqrt(torso / Math.PI) : 0;
+    const sizeLin = blend * areaLin + (1 - blend) * torsoLin;
+    const group = c.group ?? "unknown";
+    perCell.push({ index: c.index, group, area, torso, sizeLin });
+    if (!byGroup.has(group)) byGroup.set(group, []);
+    byGroup.get(group).push(sizeLin);
+  }
+  const groupMed = new Map();
+  for (const [g, arr] of byGroup) groupMed.set(g, median(arr.filter((v) => v > 0)));
+  const crossRef = median([...groupMed.values()].filter((v) => v > 0));
+  const groupFactor = new Map();
+  for (const [g, m] of groupMed) {
+    const f = (m > 0 && crossRef > 0) ? Math.min(clampHi, Math.max(clampLo, crossRef / m)) : 1;
+    groupFactor.set(g, Number(f.toFixed(4)));
+  }
+  // --per-cell: level EVERY frame to the sheet-global median visible-size
+  // (not just the per-group average), so frame-to-frame size is uniform.
+  // Same clamp guards a genuinely compact pose from being forced huge.
+  const perCellMode = Boolean(flags["per-cell"]);
+  const cellRef = median(perCell.map((p) => p.sizeLin).filter((v) => v > 0));
+  const cellFactor = new Map();
+  for (const pc of perCell) {
+    const f = (pc.sizeLin > 0 && cellRef > 0) ? Math.min(clampHi, Math.max(clampLo, cellRef / pc.sizeLin)) : 1;
+    cellFactor.set(pc.index, Number(f.toFixed(4)));
+  }
+  const factorOf = (pc) => perCellMode ? (cellFactor.get(pc.index) ?? 1) : (groupFactor.get(pc.group) ?? 1);
+
+  const plan = [...groupMed.entries()].map(([g, m]) => ({ group: g, medianSize: Number(m.toFixed(1)), factor: groupFactor.get(g) }));
+  if (flags.json) {
+    process.stdout.write(`${JSON.stringify({ assetId, blend, crossRef: Number(crossRef.toFixed(1)), plan, applied: Boolean(flags.apply) }, null, 2)}\n`);
+  } else {
+    process.stdout.write(`[equalize-groups] ${assetId} blend=${blend} ${perCellMode ? `PER-CELL ref=${cellRef.toFixed(0)}` : `crossRef=${crossRef.toFixed(0)}`} (visible-size linear units)\n`);
+    if (perCellMode) {
+      for (const pc of perCell) process.stdout.write(`  cell ${String(pc.index).padStart(2)} (${pc.group.padEnd(11)}) size ${pc.sizeLin.toFixed(1).padStart(6)}  →  ×${factorOf(pc)}\n`);
+    } else {
+      for (const p of plan) process.stdout.write(`  ${p.group.padEnd(11)} median ${String(p.medianSize).padStart(7)}  →  ×${p.factor}\n`);
+    }
+  }
+  if (!flags.apply) {
+    process.stdout.write("  (dry-run — pass --apply to write target_fill overrides)\n");
+    return;
+  }
+
+  // Apply: multiply each cell's target_fill by its group factor, reusing
+  // the tested override-cell write path (inherits ASSETS_MANIFEST_PATH).
+  const runCli = (args) => spawnSync(process.execPath, [path.join(repoRoot, "scripts", "assets.mjs"), ...args], { encoding: "utf8" });
+  for (const pc of perCell) {
+    const f = factorOf(pc);
+    if (Math.abs(f - 1) < 1e-4) continue;
+    const r = runCli(["override-cell", assetId, `--cell=${pc.index}`, `--multiply-target-fill=${f}`]);
+    if (r.status !== 0) { process.stderr.write(`[equalize-groups] override cell ${pc.index} failed: ${r.stderr}\n`); process.exit(1); }
+  }
+  process.stdout.write(`[equalize-groups] wrote target_fill overrides for ${perCell.length} cell(s)\n`);
+  if (flags.groups) {
+    const reArgs = ["assemble", assetId, `--groups=${flags.groups}`];
+    if (flags["responsive-cell"]) reArgs.push("--responsive-cell");
+    const r = runCli(reArgs);
+    process.stdout.write(r.stdout ?? "");
+    if (r.status !== 0) { process.stderr.write(`[equalize-groups] reassemble failed: ${r.stderr}\n`); process.exit(1); }
+    process.stdout.write("[equalize-groups] reassembled.\n");
+  } else {
+    process.stdout.write("[equalize-groups] overrides written; reassemble to apply (pass --groups=<spec> to do it here).\n");
+  }
+}
+
 async function cmdEvalSheet({ positional, flags }) {
   const assetId = positional[0];
   if (!assetId) {
-    process.stderr.write("Usage: assets eval-sheet <asset-id> --sheet=<path> [--codex-bin=<path>] [--sandbox=<mode>] [--bypass-approvals] [--timeout=<s>] [--dry-prompt] [--json] [--no-debug-bundle] [--debug-dir=<path>] [--out=<json-path>]\n");
+    process.stderr.write("Usage: assets eval-sheet <asset-id> --sheet=<path> [--evaluator-agent=claude|codex|gemini|opencode|heuristic] [--evaluator-model=opus|sonnet|haiku|pro|flash] [--sheet-qc-agent=<>] [--anim-flow-agent=<>] [--codex-bin=<path>] [--claude-bin=<path>] [--gemini-bin=<path>] [--opencode-bin=<path>] [--sandbox=<mode>] [--bypass-approvals] [--timeout=<s>] [--dry-prompt] [--json] [--no-debug-bundle] [--debug-dir=<path>] [--out=<json-path>]\n");
     process.exit(2);
+  }
+  // Validate any agent flag the user passed so a typo fails fast
+  // instead of silently falling back through the dispatcher chain.
+  for (const flagName of ["evaluator-agent", "sheet-qc-agent", "anim-flow-agent", "chroma-eval-agent"]) {
+    const v = flags[flagName];
+    if (v && !KNOWN_AGENTS.includes(v)) {
+      process.stderr.write(`--${flagName}=${v} not recognized; known agents: ${KNOWN_AGENTS.join(", ")}\n`);
+      process.exit(2);
+    }
   }
   const sheetFlag = flags.sheet;
   const manifest = await loadManifest();
@@ -2303,6 +3170,12 @@ async function cmdEvalSheet({ positional, flags }) {
     // smaller radius or the body gets eaten too.
     const erosionRadius = Math.max(1, Math.round(Math.min(cellW, cellH) / 48));
     const body = bodyExtent(sheetAbs, cropSpec, { alphaThresholdPct: 50, erosionRadius });
+    // Eroded torso MASS (opaque pixel count) — the PERCEIVED-SIZE signal.
+    // Paired with bodyBbox so the QC judges size the same way the
+    // assembler scales it (diagonal blended with mass), instead of bbox
+    // alone (which makes a dynamic, lower-mass pose read as fine when a
+    // viewer sees it as small).
+    const bodyMassPx = bodyMass(sheetAbs, cropSpec, { alphaThresholdPct: 50, erosionRadius });
     measurements.push({
       index: c.index,
       row,
@@ -2312,6 +3185,7 @@ async function cmdEvalSheet({ positional, flags }) {
       bbox: bb ? { w: bb.w, h: bb.h, x: bb.x, y: bb.y } : null,
       area: area ?? null,
       bodyBbox: body ? { w: body.w, h: body.h, x: body.x, y: body.y } : null,
+      bodyMassPx: bodyMassPx ?? null,
     });
   }
 
@@ -2363,13 +3237,36 @@ async function cmdEvalSheet({ positional, flags }) {
   }
 
   const timeoutSeconds = flags.timeout ? Number.parseInt(flags.timeout, 10) : 240;
-  const visionResult = await evalSheetWithCodex({
+  // --sheet-qc-agent overrides --evaluator-agent for THIS call; both fall
+  // back to the EVALUATOR_AGENT env var, then the dispatcher default
+  // ("claude"). Same precedence for --evaluator-model.
+  const sheetQcAgent = resolveDefaultAgent({ explicit: flags["sheet-qc-agent"] ?? flags["evaluator-agent"] });
+  const evaluatorModel = flags["evaluator-model"] ?? null;
+  let evaluatorDowngrade = null;
+  const visionResult = await evaluateImage({
+    agent: sheetQcAgent,
+    model: evaluatorModel,
     promptText,
-    sheetPath: sheetAbs,
+    imagePath: sheetAbs,
     codexBin: flags["codex-bin"] || "codex",
+    claudeBin: flags["claude-bin"] || "claude",
+    geminiBin: flags["gemini-bin"] || "gemini",
+    opencodeBin: flags["opencode-bin"] || "opencode",
     sandbox: flags.sandbox || "read-only",
     bypassApprovals: Boolean(flags["bypass-approvals"]),
     timeoutSeconds,
+    heuristicInputs: {
+      measurements,
+      cells: pattern.painted_cells,
+      sheetDims: { w: sheetDims.w, h: sheetDims.h, cellW, cellH },
+      options: { cellH },
+    },
+    onAgentResolved: ({ chosen, requested, downgradedFrom, reason }) => {
+      if (downgradedFrom) {
+        evaluatorDowngrade = { chosen, requested, downgradedFrom, reason };
+        process.stderr.write(`[eval-sheet] evaluator downgrade: ${reason}\n`);
+      }
+    },
   });
 
   let parsed = { actions: [], ok_cells: [], notes: "" };
@@ -2430,9 +3327,15 @@ async function cmdEvalSheet({ positional, flags }) {
   // same cell since regen means the pose itself is wrong).
   let animationFlowResult = null;
   if (flags["check-animation-flow"] && !flags["dry-prompt"]) {
+    const animAgent = resolveDefaultAgent({ explicit: flags["anim-flow-agent"] ?? flags["evaluator-agent"] });
     animationFlowResult = await runAnimationFlowPass({
       assetId, manifest, asset, pattern, sheetAbs, cellW, cellH, debugDir,
+      agent: animAgent,
+      model: evaluatorModel,
       codexBin: flags["codex-bin"] || "codex",
+      claudeBin: flags["claude-bin"] || "claude",
+      geminiBin: flags["gemini-bin"] || "gemini",
+      opencodeBin: flags["opencode-bin"] || "opencode",
       sandbox: flags.sandbox || "read-only",
       bypassApprovals: Boolean(flags["bypass-approvals"]),
       timeoutSeconds,
@@ -2471,6 +3374,9 @@ async function cmdEvalSheet({ positional, flags }) {
           reason: visionResult.reason ?? null,
           exitStatus: visionResult.exitStatus ?? null,
           capability: visionResult.capability ?? null,
+          agent: visionResult.agent ?? sheetQcAgent,
+          model: visionResult.model ?? evaluatorModel ?? null,
+          downgrade: evaluatorDowngrade,
           parsedActionsCount: parsed.actions.length,
           parseError,
         },
@@ -2500,6 +3406,9 @@ async function cmdEvalSheet({ positional, flags }) {
     hadResponse: visionResult.ok,
     visionFailureReason: visionResult.ok ? null : visionResult.reason,
     visionCapability: visionResult.capability ?? null,
+    evaluatorAgent: visionResult.agent ?? sheetQcAgent,
+    evaluatorModel: visionResult.model ?? evaluatorModel ?? null,
+    evaluatorDowngrade,
     heuristicApplied: heuristic ? heuristic.actions.length > 0 : false,
     measurements,
   };
@@ -2667,6 +3576,45 @@ function formatList(items) {
   return items.filter((s) => s !== null && s !== undefined && s !== "").join("\n");
 }
 
+// Collect the hex colors that describe THIS unit's body / accessories
+// / signature details. Inputs feed pickChromaProfile so it can score
+// each candidate chroma against actual body colors (not the
+// chroma-key target). Sources, in order of priority:
+//   1. palette.primary[].hex + palette.secondary[].hex
+//   2. hex codes embedded in the asset's free-text subject strings
+//      (skin / weapons / signature_detail / etc.)
+//   3. hex codes embedded in the INHERITED subject (when _subject_ref
+//      points at another asset that owns the canonical subject)
+function collectUnitHexesFromAsset(asset, palette, allAssets = []) {
+  const out = new Set();
+  // (1) palette
+  if (palette) {
+    for (const c of palette.primary ?? []) if (c?.hex) out.add(c.hex.toLowerCase());
+    for (const c of palette.secondary ?? []) if (c?.hex) out.add(c.hex.toLowerCase());
+  }
+  // (2) own subject free-text
+  const hexRe = /#[0-9a-fA-F]{6}\b/g;
+  if (asset?._subject && typeof asset._subject === "object") {
+    for (const v of Object.values(asset._subject)) {
+      if (typeof v !== "string") continue;
+      const m = v.match(hexRe);
+      if (m) for (const h of m) out.add(h.toLowerCase());
+    }
+  }
+  // (3) inherited subject (when _subject_ref points at another asset)
+  if (asset?._subject_ref && Array.isArray(allAssets)) {
+    const ref = allAssets.find((a) => a.id === asset._subject_ref);
+    if (ref?._subject && typeof ref._subject === "object") {
+      for (const v of Object.values(ref._subject)) {
+        if (typeof v !== "string") continue;
+        const m = v.match(hexRe);
+        if (m) for (const h of m) out.add(h.toLowerCase());
+      }
+    }
+  }
+  return [...out];
+}
+
 function buildPrompt(asset, manifest, allAssets) {
   const sg = manifest.style_guide ?? {};
   const category = classifyForPrompt(asset);
@@ -2744,6 +3692,28 @@ function buildPrompt(asset, manifest, allAssets) {
     if (asset._chroma) {
       lines.push("");
       lines.push(`Chroma profile: ${asset._chroma} (manifest-locked — pass verbatim to assets:seed-template --chroma=${asset._chroma})`);
+      // Dynamic chroma pre-pick (2026-05-28): scan the subject's
+      // declared palette + accent hexes for collisions with the
+      // manifest chroma. If a strictly safer profile exists, emit a
+      // `# Suggested chroma` comment so the codex driver / operator
+      // sees the recommendation in prompt.txt. The actual swap only
+      // happens at the driver's auto-chroma empirical re-check after
+      // the reference is generated — this comment is advisory only.
+      try {
+        const unitHexes = collectUnitHexesFromAsset(asset, palette, allAssets);
+        const picked = pickChromaProfile({
+          unitHexes,
+          manifestPreferred: asset._chroma,
+        });
+        if (picked.chosen !== asset._chroma) {
+          lines.push(`# Suggested chroma (deterministic): ${picked.chosen} — ${picked.reason}`);
+        }
+        if (!picked.safeWithoutEmpirical) {
+          lines.push(`# Chroma safety: borderline — driver will run empirical re-check on the generated reference (--auto-chroma)`);
+        }
+      } catch {
+        // Picker is best-effort; never let it break the prompt build.
+      }
     }
     if (role?.uses_animation_template && sg.animation_template) {
       const budget = asset._frame_budget ?? "target";
@@ -2854,8 +3824,18 @@ function buildPrompt(asset, manifest, allAssets) {
     lines.push("");
     lines.push(`Subject inherited from: ${asset._subject_ref}`);
     if (ref?._subject) {
+      // For unit-reference, ONLY `pose_idle` is relevant — the
+      // reference is the IDENTITY anchor, not an action frame. Drop
+      // `pose_attack_*` / `pose_hit` / `pose_death` so the AI doesn't
+      // mix dynamic action signals into the calm-anchor render (the
+      // reference's pose energy propagates to every sprite group it
+      // seeds — over-dramatic reference → over-dramatic idle frames).
+      const isUnitReference = asset._role === "unit-reference";
       lines.push("Inherited details:");
-      for (const [k, v] of Object.entries(ref._subject)) lines.push(`  - ${k}: ${v}`);
+      for (const [k, v] of Object.entries(ref._subject)) {
+        if (isUnitReference && /^pose_(?!idle$)/.test(k)) continue;
+        lines.push(`  - ${k}: ${v}`);
+      }
     }
   }
 
@@ -3120,20 +4100,37 @@ function help() {
     "         Mirror a single cell of a group strip horizontally (Codex-callable QC tool).",
     "  override-cell <asset-id> --cell=<i> [--target-fill=<f>] [--padding-px=<n>] [--direction=left|right]",
     "         Append/update a per-cell override on an asset's _painted_cells_overrides map.",
+    "  resolve-chroma <asset-id> --chroma=<name> --reason=<text> [--unit-work=<dir>]",
+    "                              [--persist-chroma] [--swap-count=<n>] [--json]",
+    "         Persist the chosen chroma for a UNIT (sprite/portrait/icon share it).",
+    "         Always writes <unit-work>/chroma.json when --unit-work is supplied; with",
+    "         --persist-chroma also bakes _chroma into the manifest for every asset of",
+    "         the unit (atomic full-JSON rewrite, mirroring override-cell semantics).",
     "  regen-group <asset-id> --group=<name> [--dry-run]",
     "         Re-run the codex driver scoped to one group strip (Phase 1: dry-run only).",
+    "  gate-group <strip-path> --group=<name> [--cells=<N>] [--body-plan=quadruped|biped|flyer] [--json]",
+    "         Deterministic pre-assembly frame gate: MISSING / DUPLICATE / SCALE_OUTLIER / phase-motion / FLIP (no LLM).",
+    "  equalize-groups <asset-id> [--blend=0.5] [--clamp=0.6,1.6] [--apply] [--groups=<spec>] [--responsive-cell] [--json]",
+    "         Deterministic cross-group visible-size equalization (one-shot target_fill scale per group; no LLM).",
     "  eval-animation <strip-path> --group=<name> [--cells=<N>] [--facing=left|right] [--json]",
     "         Heuristic animation evaluator: direction / walk-cycle / attack / anatomy variance.",
     "  qc-group <asset-id> --group=<name> --strip=<path> [--cells=<N>] [--facing=left|right]",
     "                       [--max-retries=<N>] [--debug-dir=<path>] [--json]",
     "         Per-group QC loop: eval-animation → auto-decide → flip/override/regen → re-eval. ",
-    "  eval-sheet <asset-id> [--sheet=<path>] [--codex-bin=<path>] [--sandbox=<mode>]",
-    "                       [--bypass-approvals] [--timeout=<s>] [--dry-prompt] [--json]",
+    "  eval-sheet <asset-id> [--sheet=<path>] [--evaluator-agent=claude|codex|gemini|opencode|heuristic]",
+    "                       [--evaluator-model=opus|sonnet|haiku|pro|flash] [--sheet-qc-agent=<>] [--anim-flow-agent=<>]",
+    "                       [--codex-bin=<path>] [--claude-bin=<path>] [--gemini-bin=<path>] [--opencode-bin=<path>]",
+    "                       [--sandbox=<mode>] [--bypass-approvals] [--timeout=<s>] [--dry-prompt] [--json]",
     "                       [--no-debug-bundle] [--debug-dir=<path>] [--out=<json>]",
     "         Vision-LLM QC over the assembled sheet. Measures per-cell bboxes, sends",
-    "         the sheet image + cell intents to Codex, parses rescale/flip/override",
-    "         actions for the driver to apply. --dry-prompt builds the prompt without",
-    "         spawning Codex (for prompt-debugging / tests).",
+    "         the sheet image + cell intents to the chosen evaluator agent (default:",
+    "         claude / opus-4-7; auto-falls-back through codex → gemini → heuristic if the",
+    "         requested CLI is unavailable). Parses rescale/flip/override actions for the",
+    "         driver to apply. --dry-prompt builds the prompt without spawning the agent.",
+    "         All backends are CLI-only (no HTTP API). --evaluator-agent is a global",
+    "         default; --sheet-qc-agent / --anim-flow-agent / --chroma-eval-agent",
+    "         override per call-site. Use --evaluator-agent=heuristic to skip the LLM",
+    "         entirely (deterministic-only via heuristicSheetActions).",
     "",
     "Examples:",
     "  npm run assets:status",
@@ -3167,7 +4164,11 @@ async function main() {
     case "assemble": await cmdAssemble({ positional, flags }); return;
     case "flip-cell": await cmdFlipCell({ positional, flags }); return;
     case "override-cell": await cmdOverrideCell({ positional, flags }); return;
+    case "resolve-chroma": await cmdResolveChroma({ positional, flags }); return;
     case "regen-group": await cmdRegenGroup({ positional, flags }); return;
+    case "gate-group": await cmdGateGroup({ positional, flags }); return;
+    case "rekey-strip": await cmdRekeyStrip({ positional, flags }); return;
+    case "equalize-groups": await cmdEqualizeGroups({ positional, flags }); return;
     case "eval-animation": await cmdEvalAnimation({ positional, flags }); return;
     case "qc-group": await cmdQcGroup({ positional, flags }); return;
     case "eval-sheet": await cmdEvalSheet({ positional, flags }); return;

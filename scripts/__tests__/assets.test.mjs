@@ -290,6 +290,38 @@ describe("scripts/assets.mjs", () => {
     assert.match(r.stdout, /signature_detail:/);
   });
 
+  test("prompt for unit-reference: inherited subject EXCLUDES action poses (only pose_idle survives)", () => {
+    // The reference role uses _subject_ref to inherit the sprite's
+    // subject, but the AI rendering the reference should see ONLY
+    // the idle pose — every action-pose key (pose_attack_*, pose_hit,
+    // pose_death) biases the calm-anchor render toward dynamic. See
+    // the REFERENCE POSE CONTRACT note in scripts/assets.mjs.
+    const r = runAssets(["prompt", "unit:ash_scout:reference"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Subject inherited from: unit:ash_scout:sprite/);
+    assert.match(r.stdout, /Inherited details:/);
+    // pose_idle survives — it's the relevant pose for an identity anchor.
+    assert.match(r.stdout, /pose_idle:/);
+    // pose_attack_*, pose_hit, pose_death are stripped.
+    assert.doesNotMatch(r.stdout, /pose_attack/);
+    assert.doesNotMatch(r.stdout, /pose_hit:/);
+    assert.doesNotMatch(r.stdout, /pose_death:/);
+    // Non-pose subject keys (name, archetype, physique, etc.) survive.
+    assert.match(r.stdout, /name: Ash Scout/);
+    assert.match(r.stdout, /archetype:/);
+  });
+
+  test("prompt for unit-sprite: action poses ARE included (no filter on the sprite role itself)", () => {
+    // The filter only applies to inherited subject for unit-reference.
+    // The sprite role's OWN subject still surfaces every pose key.
+    const r = runAssets(["prompt", "unit:ash_scout:sprite"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /pose_idle:/);
+    assert.match(r.stdout, /pose_attack_contact:/);
+    assert.match(r.stdout, /pose_hit:/);
+    assert.match(r.stdout, /pose_death:/);
+  });
+
   test("prompt for music: includes tempo, key, loop technique, per-track intent", () => {
     const r = runAssets(["prompt", "music:town:emberwild"]);
     assert.equal(r.status, 0, r.stderr);
@@ -892,6 +924,159 @@ describe("scripts/assets.mjs", () => {
     }
   });
 
+  test("assemble --groups: intra-phase height-equalize shrinks a tall outlier frame; --no-height-equalize disables it", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-heq-"));
+    try {
+      runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all"]);
+      const stripW = 1086;
+      const stripH = 362;
+      // idle strip (g=1) cell 2 is drawn TALLER than cells 0,1 (a head-up
+      // analog → a height outlier within its phase); all other cells uniform.
+      const buildStrips = async (dir) => {
+        await fs.mkdir(dir, { recursive: true });
+        const paths = [];
+        for (let g = 1; g <= 4; g += 1) {
+          const file = path.join(dir, `g${g}.png`);
+          const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+          for (let i = 0; i < 3; i += 1) {
+            const xCenter = 181 + i * 362;
+            const halfH = ((g === 1 && i === 2) || (g === 4 && i === 0)) ? 115 : 80; // idle cell 2 + death cell 9 are taller
+            args.push("-draw", `rectangle ${xCenter - 70},${181 - halfH} ${xCenter + 70},${181 + halfH}`);
+          }
+          args.push(file);
+          assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+          paths.push(file);
+        }
+        return paths.map((p, i) => `${i + 1}=${p}`).join(",");
+      };
+      const cellHeight = (hiqPath, cellIdx) => {
+        // Derive the cell box from the sheet (creature-sprite grid = 6 cols × 5
+        // rows); the role's hi-Q cell is NOT assumed square or 192px.
+        const dim = spawnSync("magick", ["identify", "-format", "%w %h", hiqPath], { encoding: "utf8" }).stdout.trim().split(/\s+/).map(Number);
+        const cellW = Math.floor(dim[0] / 6);
+        const cellH = Math.floor(dim[1] / 5);
+        const col = cellIdx % 6;
+        const row = Math.floor(cellIdx / 6);
+        const r = spawnSync("magick", [hiqPath, "-crop", `${cellW}x${cellH}+${col * cellW}+${row * cellH}`, "+repage", "-channel", "A", "-threshold", "50%", "+channel", "-trim", "-format", "%h", "info:"], { encoding: "utf8" });
+        return Number.parseInt(r.stdout.trim(), 10) || 0;
+      };
+
+      // (1) --no-height-equalize: the tall idle frame keeps its height.
+      const packOff = path.join(tmp, "pack-off");
+      const gOff = await buildStrips(path.join(tmp, "off"));
+      const rOff = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${gOff}`, "--no-height-equalize", "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packOff },
+      );
+      assert.equal(rOff.status, 0, `stdout=${rOff.stdout}\nstderr=${rOff.stderr}`);
+      assert.doesNotMatch(rOff.stdout, /\[height-equalize\]/, "--no-height-equalize must suppress the pass");
+      const off2 = cellHeight(path.join(packOff, "emberwild_faction/assets/sprites/ash-scout-hiq.png"), 2);
+
+      // (2) default: the tall outlier is shrunk toward the group median.
+      const packOn = path.join(tmp, "pack-on");
+      const gOn = await buildStrips(path.join(tmp, "on"));
+      const rOn = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${gOn}`, "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packOn },
+      );
+      assert.equal(rOn.status, 0, `stdout=${rOn.stdout}\nstderr=${rOn.stderr}`);
+      assert.match(rOn.stdout, /\[height-equalize\].*cell 2/, "height-equalize should flag the tall cell 2");
+      const on2 = cellHeight(path.join(packOn, "emberwild_faction/assets/sprites/ash-scout-hiq.png"), 2);
+      assert.ok(on2 > 0 && off2 > 0 && on2 < off2, `height-equalize should shrink tall cell 2 (on=${on2} vs off=${off2})`);
+      // A tall outlier in a ONE-SHOT phase (death strip = cells 9–11) is NOT
+      // equalized — death/combat have intentional height progression
+      // (recoil → fall → lie), so only loop phases (idle, locomotion) qualify.
+      assert.doesNotMatch(rOn.stdout, /cell 9/, "height-equalize must skip the one-shot death phase");
+      const on9 = cellHeight(path.join(packOn, "emberwild_faction/assets/sprites/ash-scout-hiq.png"), 9);
+      const off9 = cellHeight(path.join(packOff, "emberwild_faction/assets/sprites/ash-scout-hiq.png"), 9);
+      assert.equal(on9, off9, `death-strip cell 9 must NOT be height-equalized (on=${on9} off=${off9})`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble --groups: interior-hole repair fills chroma-key holes; --no-hole-fill disables it", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const { computeHoleMask } = await import("../lib/hole-fill.mjs");
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-holefill-asm-"));
+    try {
+      // Start from a clean override map so cell-0 isn't pre-scaled by a
+      // sibling test's leftover override (assertions are relative, but this
+      // keeps the fixture deterministic).
+      runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all"]);
+      const stripW = 1086;
+      const stripH = 362;
+      // Each cell is a filled body rectangle with a TRANSPARENT interior hole
+      // punched into its centre via the alpha channel (black on A = clear) —
+      // simulating a chroma-key casualty (fur that matched the key dropped out).
+      const buildStrips = async (dir) => {
+        await fs.mkdir(dir, { recursive: true });
+        const paths = [];
+        for (let g = 1; g <= 4; g += 1) {
+          const file = path.join(dir, `g${g}.png`);
+          const bodyDraws = [];
+          const holeDraws = [];
+          for (let i = 0; i < 3; i += 1) {
+            const xCenter = 181 + i * 362;
+            bodyDraws.push("-draw", `rectangle ${xCenter - 80},81 ${xCenter + 80},281`);
+            holeDraws.push("-draw", `rectangle ${xCenter - 18},150 ${xCenter + 18},200`);
+          }
+          // DstOut composite: the white hole-layer rectangles erase (make
+          // transparent) the body beneath them — a reliable interior punch.
+          const args = [
+            "(", "-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733", ...bodyDraws, ")",
+            "(", "-size", `${stripW}x${stripH}`, "xc:none", "-fill", "white", ...holeDraws, ")",
+            "-compose", "DstOut", "-composite", file,
+          ];
+          assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+          paths.push(file);
+        }
+        return paths.map((p, i) => `${i + 1}=${p}`).join(",");
+      };
+      const holesInCell0 = (hiqPath) => {
+        const dump = spawnSync("magick", [hiqPath, "-crop", "192x192+0+0", "+repage", "-depth", "8", "RGBA:-"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+        assert.equal(dump.status, 0);
+        const n = 192 * 192;
+        const alpha = new Uint8Array(n);
+        for (let i = 0; i < n; i += 1) alpha[i] = dump.stdout[i * 4 + 3];
+        return computeHoleMask(alpha, 192, 192).holePx;
+      };
+
+      // (1) --no-hole-fill: punched holes survive into the sheet.
+      const packOff = path.join(tmp, "pack-off");
+      const groupsOff = await buildStrips(path.join(tmp, "off"));
+      const rOff = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsOff}`, "--no-hole-fill", "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packOff },
+      );
+      assert.equal(rOff.status, 0, `stdout=${rOff.stdout}\nstderr=${rOff.stderr}`);
+      assert.doesNotMatch(rOff.stdout, /\[hole-fill\]/, "--no-hole-fill must suppress the repair");
+      const holesOff = holesInCell0(path.join(packOff, "emberwild_faction/assets/sprites/ash-scout-hiq.png"));
+      assert.ok(holesOff > 0, `without hole-fill cell 0 should keep interior holes; got ${holesOff}`);
+
+      // (2) default: holes are repaired before assembly + measurement.
+      const packOn = path.join(tmp, "pack-on");
+      const groupsOn = await buildStrips(path.join(tmp, "on"));
+      const rOn = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsOn}`, "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packOn },
+      );
+      assert.equal(rOn.status, 0, `stdout=${rOn.stdout}\nstderr=${rOn.stderr}`);
+      assert.match(rOn.stdout, /\[hole-fill\] repaired chroma-key casualties/, "hole-fill report expected");
+      const holesOn = holesInCell0(path.join(packOn, "emberwild_faction/assets/sprites/ash-scout-hiq.png"));
+      assert.ok(holesOn < holesOff, `hole-fill should reduce interior holes (on=${holesOn} vs off=${holesOff})`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   test("assemble --groups: honors per-asset _painted_cells_overrides.cell_padding_px (cell 0 inset by 40px)", async (t) => {
     if (!magickInstalled()) {
       t.skip("ImageMagick (magick) not installed");
@@ -921,38 +1106,116 @@ describe("scripts/assets.mjs", () => {
         { ASSETS_PACK_ROOT: packRoot },
       );
       assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
-      // Cell 2 has padding=40 → usable = min(hiqCell.w, hiqCell.h) - 80;
-      // max-axis target = usable * target_fill. Hi-Q cell follows live
-      // ash_scout :hiq _cell_dim (may be non-square if responsive-cell
-      // grew it asymmetrically); the assembler uses min(w,h) as the
-      // anchor. target_fill follows live override (defaults to 0.92).
+      // Cell 2 has padding=40 (both axes); cells 0/1 have none. The 40-px
+      // inset shrinks cell 2's usable box vs an un-padded cell. We assert that
+      // RELATIVE reduction (clear + bounded) rather than a brittle absolute
+      // pixel target, since the absolute fill-scale is content-derived.
       const { cellDim: hiqCell } = await readSpriteDims("unit:ash_scout:sprite:hiq");
-      const liveManifest = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
-      let cell2Override = 0.92;
-      for (const pack of liveManifest.packs ?? []) {
-        for (const a of pack.assets ?? []) {
-          if (a.id === "unit:ash_scout:sprite") {
-            const tf = a._painted_cells_overrides?.["2"]?.target_fill;
-            if (typeof tf === "number") cell2Override = tf;
-          }
-        }
-      }
-      const usable = Math.min(hiqCell.w, hiqCell.h) - 80;
-      const expectedAxis = Math.round(usable * cell2Override);
       const hiqPath = path.join(packRoot, "emberwild_faction/assets/sprites/ash-scout-hiq.png");
-      const cell2 = spawnSync(
-        "magick",
-        [hiqPath, "-crop", `${hiqCell.w}x${hiqCell.h}+${2 * hiqCell.w}+0`, "+repage", "-background", "none", "-format", "%@", "info:"],
-        { encoding: "utf8" },
+      const maxAxisOf = (cellIdx) => {
+        const rr = spawnSync(
+          "magick",
+          [hiqPath, "-crop", `${hiqCell.w}x${hiqCell.h}+${cellIdx * hiqCell.w}+0`, "+repage", "-background", "none", "-format", "%@", "info:"],
+          { encoding: "utf8" },
+        );
+        const mm = rr.stdout.trim().match(/^(\d+)x(\d+)/);
+        return mm ? Math.max(Number(mm[1]), Number(mm[2])) : 0;
+      };
+      const maxPadded = maxAxisOf(2); // padding=40
+      const maxPlain = maxAxisOf(0); // no padding (same target_fill)
+      assert.ok(maxPadded > 0 && maxPlain > 0, `bbox parse failed; padded=${maxPadded} plain=${maxPlain}`);
+      assert.ok(maxPadded < maxPlain * 0.9, `padded cell 2 (${maxPadded}) should be clearly smaller than un-padded cell 0 (${maxPlain})`);
+      assert.ok(maxPadded > maxPlain * 0.3, `padded cell 2 (${maxPadded}) should not be collapsed vs cell 0 (${maxPlain})`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  // Build four synthetic group strips at the given dimensions. Each strip
+  // holds three same-size poses (one per cell). Returns the --groups arg.
+  async function makeGroupStrips(dir, { stripW, stripH }) {
+    const stripPaths = [];
+    const cw = stripW / 3;
+    const poseHalfW = Math.round(cw * 0.22);
+    const yTop = Math.round(stripH * 0.224);
+    const yBot = Math.round(stripH * 0.776);
+    for (let g = 1; g <= 4; g += 1) {
+      const file = path.join(dir, `g${g}.png`);
+      const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+      for (let i = 0; i < 3; i += 1) {
+        const xCenter = Math.round(cw * (i + 0.5));
+        args.push("-draw", `rectangle ${xCenter - poseHalfW},${yTop} ${xCenter + poseHalfW},${yBot}`);
+      }
+      args.push(file);
+      assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+      stripPaths.push(file);
+    }
+    return stripPaths.map((p, i) => `${i + 1}=${p}`).join(",");
+  }
+
+  test("assemble --groups: normalizes oversized strips to the layout height before measuring", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-strip-normalize-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      // Real-world failure mode: image_gen returns every strip at 2× the
+      // seed template (2172×724); the codex agent then inconsistently
+      // downscales only SOME of them. A mixed-resolution set poisons the
+      // cross-cell torso-mass median (a 2× strip carries ~4× the pixel
+      // mass for the same creature). The assembler must resize each strip
+      // to the layout height (362) first so the medians are comparable.
+      const groupsArg = await makeGroupStrips(tmp, { stripW: 2172, stripH: 724 });
+      const r = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packRoot },
       );
-      const m = cell2.stdout.trim().match(/^(\d+)x(\d+)/);
-      assert.ok(m, `bbox parse failed; cell2=${cell2.stdout}`);
-      const maxAxis = Math.max(Number(m[1]), Number(m[2]));
-      // Tolerance: ±10% of the computed expected axis.
-      const lo = Math.floor(expectedAxis * 0.92);
-      const hi = Math.ceil(expectedAxis * 1.12);
-      assert.ok(maxAxis >= lo && maxAxis <= hi,
-        `cell 2 max-axis ${maxAxis} should be ~${expectedAxis} (range ${lo}..${hi}) with padding=40 in ${hiqCell.w}px hi-Q cell`);
+      assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+      assert.match(r.stdout, /\[strip-normalize\] resized 4 strip\(s\) to uniform height 362px/);
+      // 2:1 aspect preserved on resize (2172×724 → 1086×362).
+      assert.match(r.stdout, /2172x724 → 1086x362/);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble --groups: leaves already-correct-height strips untouched (no normalize)", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-strip-nonorm-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      const groupsArg = await makeGroupStrips(tmp, { stripW: 1086, stripH: 362 });
+      const r = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packRoot },
+      );
+      assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+      assert.doesNotMatch(r.stdout, /\[strip-normalize\]/);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble --groups: --no-strip-normalize opts out even for oversized strips", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-strip-optout-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      const groupsArg = await makeGroupStrips(tmp, { stripW: 2172, stripH: 724 });
+      const r = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--no-strip-normalize", "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packRoot },
+      );
+      assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+      assert.doesNotMatch(r.stdout, /\[strip-normalize\]/);
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }
@@ -977,6 +1240,23 @@ describe("scripts/assets.mjs", () => {
     assert.equal(cellOverride.target_fill, 0.7);
     assert.equal(cellOverride.cell_padding_px, 12);
     assert.equal(cellOverride.direction, "left");
+  });
+
+  test("override-cell: --airborne=true/false writes a per-cell airborne override", async () => {
+    let r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=4", "--airborne=true"]);
+    assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+    let manifest = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+    let asset = manifest.packs.flatMap((p) => p.assets).find((a) => a.id === "unit:ash_scout:sprite");
+    assert.equal(asset._painted_cells_overrides["4"].airborne, true);
+    // false is a valid value (forces a flyer's frame back to grounded)
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=4", "--airborne=false"]);
+    assert.equal(r.status, 0);
+    manifest = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+    asset = manifest.packs.flatMap((p) => p.assets).find((a) => a.id === "unit:ash_scout:sprite");
+    assert.equal(asset._painted_cells_overrides["4"].airborne, false);
+    // invalid value rejected
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=4", "--airborne=maybe"]);
+    assert.equal(r.status, 2, "non-boolean --airborne must be rejected");
   });
 
   test("override-cell: merges new fields with existing override (preserves untouched keys)", async () => {
@@ -1052,6 +1332,76 @@ describe("scripts/assets.mjs", () => {
     assert.equal(asset._painted_cells_overrides["9"].target_fill, 1.5);
   });
 
+  test("override-cell: --clear removes one cell; --clear-all removes the whole map", async () => {
+    const read = async () => {
+      const m = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+      return m.packs.flatMap((p) => p.assets).find((a) => a.id === "unit:ash_scout:sprite");
+    };
+    // The fixture manifest is shared across tests (beforeEach resets only
+    // the ledger), so prior tests may have left overrides — start clean.
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all"]);
+    // Seed two cell overrides.
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=0", "--target-fill=0.5"]);
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=1", "--target-fill=0.8"]);
+    let asset = await read();
+    assert.deepEqual(Object.keys(asset._painted_cells_overrides).sort(), ["0", "1"]);
+
+    // --clear drops only the named cell; the sibling survives.
+    let r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=0", "--clear"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /cell 0: cleared/);
+    asset = await read();
+    assert.deepEqual(Object.keys(asset._painted_cells_overrides), ["1"]);
+
+    // Clearing the final cell deletes the now-empty map (not a bare {}).
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=1", "--clear"]);
+    assert.equal(r.status, 0, r.stderr);
+    asset = await read();
+    assert.equal(Object.prototype.hasOwnProperty.call(asset, "_painted_cells_overrides"), false,
+      "emptying the override map should delete the key entirely");
+
+    // --clear on a cell with no override is a no-op (exit 0).
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=2", "--clear"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /no override to clear/);
+
+    // Re-seed three, then --clear-all wipes them all in one shot.
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=0", "--target-fill=0.5"]);
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=1", "--target-fill=0.6"]);
+    runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=2", "--target-fill=0.7"]);
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /cleared all 3 per-cell override\(s\)/);
+    asset = await read();
+    assert.equal(Object.prototype.hasOwnProperty.call(asset, "_painted_cells_overrides"), false);
+
+    // --clear-all with nothing to clear is a no-op (exit 0).
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /no per-cell overrides to clear/);
+  });
+
+  test("override-cell: --clear/--clear-all reject update flags and a cell-less --clear", () => {
+    // --clear (single cell) still needs a cell index.
+    let r = runAssets(["override-cell", "unit:ash_scout:sprite", "--clear"]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--cell=<index> is required/);
+
+    // Mutual exclusivity: a clear cannot carry an update flag.
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=0", "--clear", "--target-fill=0.5"]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--clear \/ --clear-all cannot be combined with/);
+
+    r = runAssets(["override-cell", "unit:ash_scout:sprite", "--clear-all", "--padding-px=10"]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /cannot be combined with/);
+
+    // Unknown asset still errors (exit 1) even on a clear.
+    r = runAssets(["override-cell", "definitely:not:real", "--clear-all"]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Unknown asset id/);
+  });
+
   test("regen-group: dry-run (default) prints the codex-driver invocation it would run", () => {
     const r = runAssets(["regen-group", "unit:ash_hound:sprite", "--group=idle"]);
     assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
@@ -1081,6 +1431,117 @@ describe("scripts/assets.mjs", () => {
     assert.match(scopedPrompt, /Skip every `reference`/);
     assert.match(scopedPrompt, /DO NOT run `assets:assemble`/);
     assert.match(scopedPrompt, /DO NOT call `assets:done`/);
+  });
+
+  test("driver: buildPerUnitPrompt includes FRAME-GUIDE CONTRACT for sprite generation", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    const prompt = driver.buildPerUnitPrompt(unit);
+    // Core directive that prevents the AI from re-painting the
+    // seed-template's chroma-tinted cell frames in neutral gray.
+    assert.match(prompt, /FRAME-GUIDE CONTRACT/, "prompt must teach the AI about the frame contract");
+    assert.match(prompt, /LAYOUT GUIDES ONLY/);
+    assert.match(prompt, /DO NOT trace, paint over, or re-render them in any/);
+    assert.match(prompt, /NEVER render gray, white, black, charcoal/);
+    // The COLOR GUARD clause now explicitly calls out the cell-frame
+    // positions so the AI doesn't slip gray pixels into them via a
+    // "neutral border" rationalization.
+    assert.match(prompt, /Pure neutral grays \/ whites at the cell-frame positions are/);
+    // Operator-facing guidance: the validator may emit FRAME-LEAK as
+    // a separate failure kind from BOUNDARY.
+    assert.match(prompt, /FRAME-LEAK failures specifically/);
+    assert.match(prompt, /declean-frame-leak\.mjs/);
+  });
+
+  test("driver: buildPerUnitPrompt includes the cross-group IDENTITY LOCK (accessory/style consistency)", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    const prompt = driver.buildPerUnitPrompt(unit);
+    // The 4 separate image_gen calls must render the SAME individual — same
+    // accessories (collar/pendant), colouring, proportions, and style — so
+    // groups don't drift into "four interpretations" of the creature.
+    assert.match(prompt, /IDENTITY LOCK \(CROSS-GROUP/);
+    assert.match(prompt, /EXACT ACCESSORIES/);
+    assert.match(prompt, /Do NOT add, drop, resize, restyle, or move/);
+    assert.match(prompt, /EXACT RENDERING STYLE/);
+    assert.match(prompt, /reference-alpha\.png/);
+    // Chaining: groups 2-4 also feed the already-rendered idle + the prior
+    // group as references so style/accessories can't drift across calls.
+    assert.match(prompt, /GENERATE THE GROUPS STRICTLY IN ORDER 1 . 2 . 3 . 4/);
+    assert.match(prompt, /group-1-idle-raw\.png/);
+    assert.match(prompt, /immediately-preceding group/);
+  });
+
+  test("driver: buildPerUnitPrompt --single-call-gen renders all 12 frames in ONE call", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    const four = driver.buildPerUnitPrompt(unit);
+    assert.match(four, /FOUR single-shot/, "default mode = four calls");
+    assert.doesNotMatch(four, /SINGLE-CALL MODE/);
+    const single = driver.buildPerUnitPrompt(unit, {}, { singleCallGen: true });
+    assert.match(single, /SINGLE-CALL MODE/);
+    assert.match(single, /render ALL 12 frames in ONE image_gen/);
+    assert.match(single, /seeded-template-12\.png/);
+    assert.match(single, /all12-raw\.png/);
+    assert.match(single, /MUST FACE THE SAME\s*\n?\s*DIRECTION/);
+    assert.doesNotMatch(single, /FOUR single-shot/);
+  });
+
+  test("driver: buildPerUnitPrompt --two-call-gen renders 12 frames in TWO 6-frame calls", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    const two = driver.buildPerUnitPrompt(unit, {}, { twoCallGen: true });
+    assert.match(two, /TWO-CALL MODE/);
+    assert.match(two, /movement-raw\.png/);
+    assert.match(two, /action-raw\.png/);
+    assert.match(two, /512×512/);
+    assert.match(two, /seeded-template-6\.png/);
+    assert.doesNotMatch(two, /SINGLE-CALL MODE/);
+    assert.doesNotMatch(two, /FOUR single-shot/);
+  });
+
+  test("driver: buildPerUnitPrompt locks facing in every gen mode", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    for (const opts of [{}, { singleCallGen: true }, { twoCallGen: true }]) {
+      const p = driver.buildPerUnitPrompt(unit, {}, opts);
+      assert.match(p, /EXACT FACING/, `facing lock missing for ${JSON.stringify(opts)}`);
+      assert.match(p, /NEVER mirror, flip, or reverse/);
+    }
+  });
+
+  test("driver: buildPerUnitPrompt enforces pose discipline in every gen mode", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:sprite", role: "sprite" }] };
+    for (const opts of [{}, { singleCallGen: true }, { twoCallGen: true }]) {
+      const p = driver.buildPerUnitPrompt(unit, {}, opts);
+      assert.match(p, /POSE DISCIPLINE/, `pose discipline missing for ${JSON.stringify(opts)}`);
+      assert.match(p, /IDLE = a NEUTRAL STANDING pose/);
+      assert.match(p, /NOT a leap and NOTHING is\s*\n?\s*airborne/);
+      assert.match(p, /stays LOW/);
+      assert.match(p, /common ground line/);
+    }
+  });
+
+  test("driver: buildPerUnitPrompt includes REFERENCE POSE CONTRACT (grounded idle anchor, not action)", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    const unit = { slug: "test_unit", pack: "test/pack", pending: [{ id: "unit:test_unit:reference", role: "reference" }] };
+    const prompt = driver.buildPerUnitPrompt(unit);
+    // The reference render must be pinned to a GROUNDED idle pose —
+    // a dynamic action-pose reference biases every subsequent
+    // sprite-group call because the AI inherits the reference's pose
+    // energy. The grounded-stance rule applies to flyers too — even
+    // if the subject's pose_idle says "hovering", the reference must
+    // show the bird perched on the ground.
+    assert.match(prompt, /REFERENCE POSE CONTRACT/, "prompt must teach the AI about reference pose neutrality");
+    assert.match(prompt, /IDENTITY anchor/);
+    assert.match(prompt, /STANDING-ON-\s*\n?\s*GROUND idle pose/, "must demand grounded stance");
+    assert.match(prompt, /GROUNDED STANCE RULE/);
+    assert.match(prompt, /NEVER mid-air\. NEVER hovering/);
+    assert.match(prompt, /OVERRIDE it with the grounded stance/, "must override pose_idle text that says hovering");
+    assert.match(prompt, /IGNORE every `pose_attack_\*`, `pose_hit`, `pose_death`/);
+    assert.match(prompt, /NO mid-strike pose, NO mid-leap/);
+    assert.match(prompt, /Calm, neutral, GROUNDED/);
   });
 
   test("driver: buildUnitQueue with --only-group bypasses ledger filter for the named unit", async () => {
@@ -1768,6 +2229,110 @@ describe("scripts/assets.mjs", () => {
     }
   });
 
+  test("validate-group-bbox: emits FRAME-LEAK (not BOUNDARY) when a hollow rectangle outline touches all 4 cell edges", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-vgb-leak-"));
+    try {
+      const stripW = 362 * 3;
+      const stripH = 362;
+      const groups = [];
+      // Groups 1+2+4 normal; group 3 has a hollow gray frame outline
+      // touching every cell edge (simulating a frame-guide leak).
+      // We draw the frame as 4 separate bars (top/bottom/left/right)
+      // with the cell CORNERS left transparent — magick's -trim uses
+      // the corner pixel to detect the background, so a fully-painted
+      // corner would defeat the bbox measurement.
+      for (let g = 0; g < 4; g += 1) {
+        const file = path.join(tmp, `g${g + 1}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-colorspace", "sRGB"];
+        for (let i = 0; i < 3; i += 1) {
+          if (g === 2) {
+            // 4 bars per cell, 4 px thick, edge-to-edge but leaving
+            // 1 px transparent in each corner.
+            const x0 = i * 362;
+            args.push("-fill", "#cccccc", "-stroke", "none");
+            args.push("-draw", `rectangle ${x0 + 1},0 ${x0 + 360},3`);            // top
+            args.push("-draw", `rectangle ${x0 + 1},358 ${x0 + 360},361`);        // bottom
+            args.push("-draw", `rectangle ${x0},1 ${x0 + 3},360`);                // left
+            args.push("-draw", `rectangle ${x0 + 358},1 ${x0 + 361},360`);        // right
+          } else {
+            args.push("-fill", "#cc7733", "-stroke", "none",
+              "-draw", `rectangle ${181 + i * 362 - 80},81 ${181 + i * 362 + 80},281`);
+          }
+        }
+        args.push(file);
+        const r = spawnSync("magick", args, { encoding: "utf8" });
+        assert.equal(r.status, 0, r.stderr);
+        groups.push(file);
+      }
+      const groupsArg = groups.map((p, i) => `${i + 1}=${p}`).join(",");
+      const r = spawnSync(process.execPath, ["scripts/validate-group-bbox.mjs",
+        `--groups=${groupsArg}`, "--no-debug-bundle", "--fatal-only"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 1, `expected exit 1; stderr=${r.stderr}`);
+      // The frame-leak message must surface (and pre-empt the misleading
+      // "character touched the boundary" message on the same cells).
+      assert.match(r.stderr, /\[FAIL\] REGEN group 3.*frame guides leaked through chroma-key/s);
+      assert.match(r.stderr, /declean-frame-leak\.mjs/);
+      // The boundary kind must NOT also fire for group 3 (we suppress
+      // it when frame-leak is detected on the same cells, otherwise
+      // operators see two contradictory regen recommendations).
+      assert.doesNotMatch(r.stderr, /REGEN group 3:.*character touched the cell boundary/);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("validate-group-bbox: a saturated character touching all 4 cell edges is BOUNDARY, not FRAME-LEAK", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-vgb-splat-"));
+    try {
+      const stripW = 362 * 3;
+      const stripH = 362;
+      const groups = [];
+      // Group 1 has a SOLID-filled rectangle touching every cell edge
+      // (simulating a "splat" pose that genuinely fills the cell).
+      // Fill ratio is ~1.0 — way above the 35% frame-leak threshold.
+      for (let g = 0; g < 4; g += 1) {
+        const file = path.join(tmp, `g${g + 1}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+        for (let i = 0; i < 3; i += 1) {
+          if (g === 0) {
+            args.push("-draw", `rectangle ${i * 362 + 1},1 ${i * 362 + 360},360`);
+          } else {
+            args.push("-draw", `rectangle ${181 + i * 362 - 80},81 ${181 + i * 362 + 80},281`);
+          }
+        }
+        args.push(file);
+        const r = spawnSync("magick", args, { encoding: "utf8" });
+        assert.equal(r.status, 0, r.stderr);
+        groups.push(file);
+      }
+      const groupsArg = groups.map((p, i) => `${i + 1}=${p}`).join(",");
+      const r = spawnSync(process.execPath, ["scripts/validate-group-bbox.mjs",
+        `--groups=${groupsArg}`, "--no-debug-bundle", "--fatal-only"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 1, `expected exit 1; stderr=${r.stderr}`);
+      // A solid character touching all 4 edges is REAL boundary touch,
+      // not frame-leak. The fill ratio is ~100% so the frame-leak
+      // heuristic must NOT fire.
+      assert.match(r.stderr, /\[FAIL\] REGEN group 1:.*character touched the cell boundary/);
+      assert.doesNotMatch(r.stderr, /REGEN group 1:.*frame guides leaked/);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   test("validate-group-bbox --debug-dir: on failure, writes report.json + report.md + per-group strip copies + overlay PNGs", async (t) => {
     if (!magickInstalled()) {
       t.skip("ImageMagick (magick) not installed");
@@ -2169,7 +2734,10 @@ describe("scripts/assets.mjs", () => {
     assert.match(prompt, /Hit recoil/);
     assert.match(prompt, /"actions"/);
     assert.match(prompt, /first character of your response MUST be `\{`/);
-    assert.match(prompt, /rescale.*relative_size/);
+    // Size is owned by the assembler (2026-06-01): the prompt must NOT
+    // solicit a size/rescale action — that is what oscillated.
+    assert.match(prompt, /SIZE is NOT your job/);
+    assert.doesNotMatch(prompt, /relative_size/);
     // New shape (2026-05-26): the prompt embeds per-group baselines
     // and pre-flagged outlier markers. Each single-cell group has
     // median = the cell's own bbox, so cell 0 is flagged "ok" not
@@ -2180,7 +2748,8 @@ describe("scripts/assets.mjs", () => {
     assert.match(prompt, /area:/);
     assert.match(prompt, /aspect:/);
     assert.match(prompt, /median area/);
-    assert.match(prompt, /\[0\.3, 1\.8\]/);
+    // The response schema offers flip / override(airborne) / regen only.
+    assert.match(prompt, /"type": "regen"/);
     // 2026-05-26 v2: body-bbox (post-erode character extent) is now the
     // primary character-scale signal in the prompt. body bbox falls
     // back to "?" when bodyBbox is missing from the measurements
@@ -2293,6 +2862,10 @@ describe("scripts/assets.mjs", () => {
     const baseline = computeSheetBaselines({
       cells, measurements,
       sheetDims: { cellW: 128, cellH: 96 },
+      // flagSize opts into peer-relative size outliers (off by default
+      // since 2026-06-01 — the assembler owns size). This test exercises
+      // that gated path.
+      options: { flagSize: true },
     });
     assert.equal(baseline.groups.idle.medianW, 88);
     assert.equal(baseline.groups.idle.medianH, 46);
@@ -2337,6 +2910,7 @@ describe("scripts/assets.mjs", () => {
     const result = heuristicSheetActions({
       measurements, cells,
       sheetDims: { cellW: 128, cellH: 96 },
+      options: { flagSize: true }, // opt into gated peer-size flags
     });
     assert.equal(result.mode, "per-group");
     assert.equal(result.actions.length, 1);
@@ -2452,6 +3026,7 @@ describe("scripts/assets.mjs", () => {
     const result = heuristicSheetActions({
       measurements, cells,
       sheetDims: { cellW: 128, cellH: 96 },
+      options: { flagSize: true }, // opt into gated peer-size flags
     });
     assert.equal(result.actions.length, 1);
     // Raw factor ≈ 50/31 = 1.613. Damped 0.6: 1 + 0.6 × 0.613 = 1.368.
@@ -2516,6 +3091,7 @@ describe("scripts/assets.mjs", () => {
       sheetPath: "/tmp/sheet.png",
       sheetDims: { w: 384, h: 96, cellW: 128, cellH: 96 },
       role: "creature-sprite",
+      baselineOptions: { flagSize: true }, // opt into gated peer-size outlier markers
     });
     assert.match(prompt, /OUTLIER/);
     assert.match(prompt, /cells=\[0,1,2\]/);
@@ -2549,7 +3125,7 @@ describe("scripts/assets.mjs", () => {
       { index: 2, row: 0, col: 2, bbox: { w: 80, h: 88 }, area: 2300, bodyBbox: { w: 40, h: 70 } },
     ];
     const sheetDims = { w: 384, h: 96, cellW: 128, cellH: 96 };
-    const baseline = computeSheetBaselines({ cells, measurements, sheetDims });
+    const baseline = computeSheetBaselines({ cells, measurements, sheetDims, options: { flagSize: true } });
     // medianBodyH = 70 (cells 0+2). Cell 1 ratio 60/70 ≈ 0.857 < idle
     // bound 0.90 → small-body-h flag.
     assert.equal(baseline.groups.idle.medianBodyH, 70, "idle group must compute medianBodyH from bodyBbox.h values");
@@ -2559,14 +3135,40 @@ describe("scripts/assets.mjs", () => {
     // Heuristic rescale factor: median_body_h / cell_body_h = 70/60 = 1.167.
     // Damped by 0.6: 1 + 0.6 × 0.167 = 1.1.
     const actions = heuristicSheetActions({
-      measurements, cells, sheetDims,
+      measurements, cells, sheetDims, options: { flagSize: true },
     });
     assert.equal(actions.actions.length, 1, "exactly one rescale on the body-h outlier");
     assert.equal(actions.actions[0].cell, 1);
     assert.equal(actions.actions[0].type, "rescale");
     assert.ok(Math.abs(actions.actions[0].relative_size - 1.1) < 0.02,
-      `expected damped body-h factor ≈ 1.1; got ${actions.actions[0].relative_size}`);
-    assert.match(actions.actions[0].reason, /body-h/);
+      `expected damped body factor ≈ 1.1; got ${actions.actions[0].relative_size}`);
+    // The size signal is the body DIAGONAL √(w²+h²). For this fixture the
+    // diagonal factor (median 81 / cell 71 ≈ 1.135, damped 0.6 → ~1.08)
+    // is close to the old height factor, so the assertions above still
+    // hold. The reason text reports "body-size".
+    assert.match(actions.actions[0].reason, /body-size/);
+  });
+
+  test("sheet-vision: PERCEIVED size is mass-aware — a same-bbox but lower-MASS cell is flagged small (regression: 2026-05-28 row-2-looks-smaller)", async () => {
+    const { computeSheetBaselines } = await import("../lib/sheet-vision.mjs");
+    const cells = [
+      { index: 0, group: "idle" }, { index: 1, group: "idle" }, { index: 2, group: "idle" },
+    ];
+    // All three have the SAME body bbox (60×60). Cells 0/1 are solid;
+    // cell 2 is sparse (a dynamic/foreshortened pose — same box, far less
+    // creature in it). A bbox-only metric would call all three equal; the
+    // mass-aware perceived size must flag cell 2 as small.
+    const measurements = [
+      { index: 0, row: 0, col: 0, bbox: { w: 64, h: 64 }, area: 3000, bodyBbox: { w: 60, h: 60 }, bodyMassPx: 2800 },
+      { index: 1, row: 0, col: 1, bbox: { w: 64, h: 64 }, area: 3000, bodyBbox: { w: 60, h: 60 }, bodyMassPx: 2800 },
+      { index: 2, row: 0, col: 2, bbox: { w: 64, h: 64 }, area: 1800, bodyBbox: { w: 60, h: 60 }, bodyMassPx: 1500 },
+    ];
+    const sheetDims = { w: 384, h: 96, cellW: 128, cellH: 96 };
+    const baseline = computeSheetBaselines({ cells, measurements, sheetDims, options: { flagSize: true } });
+    const cell2 = baseline.cells.find((c) => c.index === 2);
+    assert.ok(cell2.outlierReasons.includes("small-body-h"),
+      `same-bbox lower-mass cell must flag small; got: ${cell2.outlierReasons.join(",")}`);
+    assert.ok(!baseline.cells.find((c) => c.index === 0).outlier, "the full-mass cell must NOT be flagged");
   });
 
   test("sheet-vision: body-h bounds are phase-aware — combat strike pose with lower body-h is NOT flagged", async () => {
@@ -2594,14 +3196,53 @@ describe("scripts/assets.mjs", () => {
       `combat contact cell 7 must NOT be flagged (body-h 0.762 > combat bound 0.70); got reasons: ${cell7.outlierReasons.join(",")}`);
   });
 
-  test("driver: computeUnitWorkDir produces .tmp/<YYYYMMDD>/<slug> in local time so the codex prompt + QC hooks agree on the path", async () => {
+  test("driver: computeUnitWorkDir produces .tmp/<YYYYMMDD_HHMMSS>/<slug> so each run gets its own scratch folder (multi-run isolation)", async () => {
     const driver = await import("../assets-codex-driver.mjs");
-    const when = new Date(2026, 4, 26, 12, 0, 0);
-    const result = driver.computeUnitWorkDir("ash_hound", when);
-    assert.equal(result, ".tmp/20260526/ash_hound");
+    // Local-time YYYYMMDD_HHMMSS — pre-2026-05-27 was date-only (YYYYMMDD)
+    // but same-day re-runs on the same unit clobbered prior strips.
+    const when = new Date(2026, 4, 26, 14, 30, 15);
+    assert.equal(driver.computeUnitWorkDir("ash_hound", when), ".tmp/20260526_143015/ash_hound");
+    // Two calls a second apart resolve to distinct folders — that's
+    // the whole point of the time suffix.
+    const later = new Date(2026, 4, 26, 14, 30, 16);
+    assert.notEqual(driver.computeUnitWorkDir("ash_hound", later), driver.computeUnitWorkDir("ash_hound", when));
+    // Edge case: zero-padding on single-digit components.
+    const earlyMorning = new Date(2026, 0, 5, 3, 7, 9);
+    assert.equal(driver.computeUnitWorkDir("phoenix", earlyMorning), ".tmp/20260105_030709/phoenix");
   });
 
-  test("driver: runSheetQcForUnit promotes oscillating-cell rescales to `regen` (cell flipped between enlarge and shrink across rounds)", async (t) => {
+  test("driver: shouldRunSheetQc runs whenever the sprite was produced — per-group QC rejections no longer suppress the proportion pass (regression: 2026-05-28)", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    // The previously-broken default: a sprite shipped + marked done, but
+    // per-group animation QC had rejected groups (regen requested while
+    // --qc-auto-regen off). There is deliberately NO rejected-count input
+    // here — sheet-QC must run regardless of the per-group verdict.
+    assert.equal(
+      driver.shouldRunSheetQc({ skipSheetQc: false, sessionStatus: "exited_ok", spriteNewlyDone: true }),
+      true,
+    );
+  });
+
+  test("driver: shouldRunSheetQc is gated off by --skip-sheet-qc, non-ok session, or no sprite produced", async () => {
+    const driver = await import("../assets-codex-driver.mjs");
+    assert.equal(
+      driver.shouldRunSheetQc({ skipSheetQc: true, sessionStatus: "exited_ok", spriteNewlyDone: true }),
+      false,
+      "--skip-sheet-qc must disable the pass",
+    );
+    assert.equal(
+      driver.shouldRunSheetQc({ skipSheetQc: false, sessionStatus: "aborted", spriteNewlyDone: true }),
+      false,
+      "a non-ok codex session must not trigger sheet-QC",
+    );
+    assert.equal(
+      driver.shouldRunSheetQc({ skipSheetQc: false, sessionStatus: "exited_ok", spriteNewlyDone: false }),
+      false,
+      "no newly-produced sprite means there is nothing to QC",
+    );
+  });
+
+  test("driver: runSheetQcForUnit reverts oscillating-cell rescales to assembler-normalized size (clears override, no regen)", async (t) => {
     if (!magickInstalled()) {
       t.skip("ImageMagick (magick) not installed");
       return;
@@ -2628,8 +3269,9 @@ describe("scripts/assets.mjs", () => {
       assert.equal(spawnSync("magick", ["-size", "576x480", "xc:none", "-fill", "#aa5522", "-draw", "rectangle 10,10 80,80", sheetPath], { encoding: "utf8" }).status, 0);
 
       // Stub codex: round 1 returns enlarge action on cell 9 (1.3x);
-      // round 2 returns shrink action on cell 9 (0.7x). The driver
-      // must detect this flip and PROMOTE round 2's rescale to a regen.
+      // round 2 returns shrink action on cell 9 (0.7x). The driver must
+      // detect this flip and REVERT cell 9 to the assembler-normalized
+      // size (clear its override + lock it) instead of promoting to regen.
       const callCounterPath = path.join(tmp, "call-count");
       const codexStub = path.join(tmp, "codex-stub.sh");
       await fs.writeFile(
@@ -2657,17 +3299,26 @@ describe("scripts/assets.mjs", () => {
         unitWorkDirAbs,
       });
       const sheetQcDir = path.join(unitWorkDirAbs, "sprite", "debug", "sheet-qc");
-      // Round 1 should be a regular rescale; round 2 should have
-      // been PROMOTED to regen because of the sign flip.
+      // Round 1 should be a regular rescale; round 2 detects the sign flip
+      // and REVERTS the cell to the assembler-normalized size (clears the
+      // override) instead of burning an expensive regen on a non-defect.
       const round1 = JSON.parse(await fs.readFile(path.join(sheetQcDir, "round-1", "round-log.json"), "utf8"));
       const round2 = JSON.parse(await fs.readFile(path.join(sheetQcDir, "round-2", "round-log.json"), "utf8"));
       assert.equal(round1.actions[0].type, "rescale", "round 1 must be the original rescale");
-      assert.equal(round2.actions[0].type, "regen", `round 2 should have been promoted to regen; got ${round2.actions[0].type}`);
+      assert.equal(round2.actions[0].type, "revert-size", `round 2 should revert to assembler-normalized size; got ${round2.actions[0].type}`);
       assert.match(round2.actions[0].reason, /oscillation/);
       assert.match(round2.actions[0].reason, /1\.30 → 0\.70/);
+      // The oscillating cell must NOT be promoted to a costly regen.
       const summary = JSON.parse(await fs.readFile(path.join(sheetQcDir, "summary.json"), "utf8"));
-      assert.ok(summary.regenStuckCells.some((c) => c.cell === 9 && c.round === 2),
-        `summary must aggregate the promoted regen; got: ${JSON.stringify(summary.regenStuckCells)}`);
+      assert.ok(!summary.regenStuckCells.some((c) => c.cell === 9),
+        `oscillating cell 9 must NOT be promoted to regen; got: ${JSON.stringify(summary.regenStuckCells)}`);
+      // Round 2's revert clears cell 9's override → it renders at the
+      // assembler-normalized scale (no per-cell target_fill left behind).
+      const round2Results = JSON.parse(await fs.readFile(path.join(sheetQcDir, "round-2", "action-results.json"), "utf8"));
+      assert.ok(
+        round2Results.some((r) => r.action.type === "revert-size" && r.action.cell === 9 && r.result.ok),
+        `round 2 must clear cell 9's override; got: ${JSON.stringify(round2Results.map((r) => r.action.type))}`,
+      );
     } finally {
       if (previousPackRoot === undefined) delete process.env.ASSETS_PACK_ROOT;
       else process.env.ASSETS_PACK_ROOT = previousPackRoot;
@@ -2764,9 +3415,9 @@ describe("scripts/assets.mjs", () => {
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-sheet-qc-paths-"));
     const runDir = path.join(tmp, "runs");
     const packRoot = path.join(tmp, "packs");
-    // unitWorkDir simulates `.tmp/<YYYYMMDD>/<slug>` — where codex
-    // actually writes group strips. The driver's run-dir holds session
-    // logs and the prompt, NOT strips.
+    // unitWorkDir simulates `.tmp/<YYYYMMDD_HHMMSS>/<slug>` — where
+    // codex actually writes group strips. The driver's run-dir holds
+    // session logs and the prompt, NOT strips.
     const unitWorkDirAbs = path.join(tmp, "tmp-by-date", "ash_scout");
     const previousPackRoot = process.env.ASSETS_PACK_ROOT;
     process.env.ASSETS_PACK_ROOT = packRoot;
@@ -2945,6 +3596,258 @@ describe("scripts/assets.mjs", () => {
       // Multiple-of-16 check.
       assert.equal(cw % 16, 0, `_cell_dim width ${cw} should be a multiple of 16`);
       assert.equal(ch % 16, 0, `_cell_dim height ${ch} should be a multiple of 16`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble --responsive-cell + validation: manifest sync reaches the nested entry, so the hi-Q uniform-downscale check does NOT falsely fail (regression: 2026-05-28 stale-read)", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-responsive-validate-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      // Reset ash_scout to baseline dims so the grow (and thus the sync +
+      // uniform-downscale validation path this test targets) fires
+      // regardless of test order: beforeEach only resets the ledger, so a
+      // prior responsive-cell test may have already grown + synced
+      // ash_scout in the shared temp manifest.
+      {
+        const m = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+        for (const p of m.packs) {
+          for (const a of p.assets) {
+            if (a.id === "unit:ash_scout:sprite") { a._cell_dim = "96x96"; a._dim = "96x96"; delete a._painted_cells_overrides; }
+            else if (a.id === "unit:ash_scout:sprite:hiq") { a._cell_dim = "192x192"; a._dim = "192x192"; }
+          }
+        }
+        await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(m, null, 2)}\n`, "utf8");
+      }
+      // Same trigger as the grow test: target_fill > 1 overflows the
+      // hi-Q cell, so --responsive-cell grows it and re-syncs BOTH the
+      // runtime and hi-Q _cell_dim. With validation ON, validateAsset
+      // re-flattens the manifest to read the sibling runtime _cell_dim.
+      // flattenAssets returns COPIES, so before the fix the sync only
+      // touched the copies and the validator read the STALE pre-grow
+      // runtime dim → spurious "non-uniform downscale" error + exit 1.
+      runAssets(["override-cell", "unit:ash_scout:sprite", "--cell=0", "--target-fill=1.3"]);
+      const stripW = 1086;
+      const stripH = 362;
+      const stripPaths = [];
+      for (let g = 1; g <= 4; g += 1) {
+        const file = path.join(tmp, `g${g}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+        for (let i = 0; i < 3; i += 1) {
+          const xCenter = 181 + i * 362;
+          args.push("-draw", `rectangle ${xCenter - 120},71 ${xCenter + 120},291`);
+        }
+        args.push(file);
+        assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+        stripPaths.push(file);
+      }
+      const groupsArg = stripPaths.map((p, i) => `${i + 1}=${p}`).join(",");
+
+      // NOTE: validation is ENABLED here (no --no-validate) — that is the
+      // whole point of the regression.
+      const r = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--responsive-cell", "--no-animset", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packRoot },
+      );
+      assert.match(r.stdout, /\[responsive-cell\] grew hi-Q cell/, "the test only exercises the bug if the cell actually grew");
+      assert.doesNotMatch(r.stdout, /non-uniform downscale/, `validator must not falsely flag a non-uniform downscale; stdout=${r.stdout}`);
+      assert.doesNotMatch(r.stdout, /validation: invalid/, `validation must not be invalid; stdout=${r.stdout}`);
+      assert.equal(r.status, 0, `assemble must exit 0 after a responsive-cell grow; stdout=${r.stdout}\nstderr=${r.stderr}`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble: body-anchored scale keeps the BODY the same size across frames even when one frame has a wide thin extension (regression: 2026-05-28 wing/tail shrinks body)", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-bodyanchor-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      // Reset ash_scout to a clean baseline.
+      {
+        const m = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+        for (const p of m.packs) {
+          for (const a of p.assets) {
+            if (a.id === "unit:ash_scout:sprite") { a._cell_dim = "128x96"; a._dim = "768x480"; delete a._painted_cells_overrides; }
+            else if (a.id === "unit:ash_scout:sprite:hiq") { a._cell_dim = "256x192"; a._dim = "1536x960"; }
+          }
+        }
+        await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(m, null, 2)}\n`, "utf8");
+      }
+      // Each cell gets an IDENTICAL body block (160×200). In the idle row,
+      // cell 1 ALSO gets a thin horizontal bar extending right — a "wing /
+      // tail" that widens the FULL silhouette without changing the body.
+      // The pipeline must scale on the BODY so cell 1's body stays the
+      // same size as its neighbours (the old full-silhouette anchor shrank
+      // it ~20%, which is exactly the "attack smaller than idle" bug).
+      const stripW = 1086;
+      const stripH = 362;
+      const stripPaths = [];
+      for (let g = 1; g <= 4; g += 1) {
+        const file = path.join(tmp, `g${g}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+        for (let i = 0; i < 3; i += 1) {
+          const xc = 181 + i * 362;
+          args.push("-draw", `rectangle ${xc - 80},81 ${xc + 80},281`); // body block 160×200
+          if (g === 1 && i === 1) {
+            // thin 10px bar extending right from the body (a wing/tail)
+            args.push("-draw", `rectangle ${xc + 80},176 ${xc + 170},186`);
+          }
+        }
+        args.push(file);
+        assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+        stripPaths.push(file);
+      }
+      const groupsArg = stripPaths.map((p, i) => `${i + 1}=${p}`).join(",");
+      assert.equal(
+        runAssets(["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--responsive-cell", "--no-animset", "--no-debug-bundle"], { ASSETS_PACK_ROOT: packRoot }).status,
+        0,
+      );
+      // Measure body sizes of the assembled idle row.
+      const ev = runAssets(["eval-sheet", "unit:ash_scout:sprite", "--evaluator-agent=heuristic", "--fallback=always", "--json"], { ASSETS_PACK_ROOT: packRoot });
+      const report = JSON.parse(ev.stdout);
+      const bodyMax = (idx) => {
+        const m = report.measurements.find((x) => x.index === idx);
+        return Math.max(m.bodyBbox.w, m.bodyBbox.h);
+      };
+      const [b0, b1, b2] = [bodyMax(0), bodyMax(1), bodyMax(2)];
+      const peer = (b0 + b2) / 2;
+      // cell 1 (the winged frame) body must stay within 12% of its plain
+      // neighbours. Under the old full-silhouette anchor it came out ~20%
+      // smaller because the wing dominated the fit.
+      assert.ok(Math.abs(b1 - peer) / peer < 0.12,
+        `winged frame body (${b1}) must match plain frames (${b0}, ${b2}) within 12%; got ratio ${(b1 / peer).toFixed(3)}`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble: _airborne creature hovers (body lifted off the cell baseline) vs grounded feet-on-baseline (regression: 2026-05-28 flying pose)", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-airborne-"));
+    const packRoot = path.join(tmp, "packs");
+    const groupsArgFor = async () => {
+      const stripW = 1086; const stripH = 362; const paths = [];
+      for (let g = 1; g <= 4; g += 1) {
+        const file = path.join(tmp, `g${g}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+        for (let i = 0; i < 3; i += 1) {
+          const xc = 181 + i * 362;
+          // WIDE, short body (200×100) so the diagonal-normalized body
+          // does NOT fill the cell height — leaving headroom that makes
+          // the airborne lift produce a measurable bottom gap.
+          args.push("-draw", `rectangle ${xc - 100},131 ${xc + 100},231`);
+        }
+        args.push(file);
+        assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+        paths.push(file);
+      }
+      return paths.map((p, i) => `${i + 1}=${p}`).join(",");
+    };
+    // bottom gap = transparent px between the silhouette's lowest point and
+    // the cell's bottom edge. Grounded ⇒ ~0 (feet on baseline); airborne ⇒
+    // a clear gap (creature hovers above the baseline).
+    const bottomGap = async (cellW, cellH) => {
+      const sheet = path.join(packRoot, "emberwild_faction/assets/sprites/ash-scout.png");
+      // %@ = ink bounding box "WxH+X+Y" with the TRUE offset (do NOT -trim
+      // first — that resets Y to 0). bottom gap = cellH - (Y + H).
+      const r = spawnSync("magick", [sheet, "-crop", `${cellW}x${cellH}+0+0`, "+repage", "-format", "%@", "info:"], { encoding: "utf8" });
+      const m = r.stdout.trim().match(/^(\d+)x(\d+)\+(\d+)\+(\d+)$/);
+      if (!m) return null;
+      return cellH - (Number(m[4]) + Number(m[2])); // cellH - (Y + H)
+    };
+    const setManifest = async (airborne) => {
+      const man = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+      for (const p of man.packs) {
+        for (const a of p.assets) {
+          if (a.id === "unit:ash_scout:sprite") { a._cell_dim = "128x96"; a._dim = "768x480"; delete a._painted_cells_overrides; if (airborne) a._airborne = true; else delete a._airborne; }
+          else if (a.id === "unit:ash_scout:sprite:hiq") { a._cell_dim = "256x192"; a._dim = "1536x960"; }
+        }
+      }
+      await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(man, null, 2)}\n`, "utf8");
+    };
+    try {
+      const groupsArg = await groupsArgFor();
+      await setManifest(false);
+      assert.equal(runAssets(["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--responsive-cell", "--no-animset", "--no-validate", "--no-debug-bundle"], { ASSETS_PACK_ROOT: packRoot }).status, 0);
+      const grounded = await bottomGap(128, 96); // idle cell 0
+      await setManifest(true);
+      assert.equal(runAssets(["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--responsive-cell", "--no-animset", "--no-validate", "--no-debug-bundle"], { ASSETS_PACK_ROOT: packRoot }).status, 0);
+      const airborne = await bottomGap(128, 96);
+      assert.ok(grounded != null && airborne != null, `measured gaps grounded=${grounded} airborne=${airborne}`);
+      assert.ok(grounded <= 4, `grounded creature should sit ~on the baseline (gap ${grounded})`);
+      assert.ok(airborne > grounded + 8, `airborne creature must hover well above the baseline (gap ${airborne} vs grounded ${grounded})`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("assemble --responsive-cell: a creature whose declared _cell_dim exceeds the role default is NOT shrunk to the role default (regression: 2026-05-28 phoenix downsize)", async (t) => {
+    if (!magickInstalled()) {
+      t.skip("ImageMagick (magick) not installed");
+      return;
+    }
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "assets-responsive-floor-"));
+    const packRoot = path.join(tmp, "packs");
+    try {
+      // Declare ash_scout a deliberately-LARGER creature (192x144 runtime,
+      // 384x288 hi-Q) — well above the 128x96 creature-sprite role
+      // default. With ordinary poses (default target_fill), the projected
+      // bbox would fit the role default, so before the fix the responsive
+      // floor (role-default-only) shrank the cell down to 128x96. The
+      // floor must instead be max(role-default, declared cell) so a
+      // big-flying-elite (the chromatic_phoenix) keeps its size.
+      {
+        const m = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+        for (const p of m.packs) {
+          for (const a of p.assets) {
+            if (a.id === "unit:ash_scout:sprite") { a._cell_dim = "192x144"; a._dim = "1152x720"; delete a._painted_cells_overrides; }
+            else if (a.id === "unit:ash_scout:sprite:hiq") { a._cell_dim = "384x288"; a._dim = "2304x1440"; }
+          }
+        }
+        await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(m, null, 2)}\n`, "utf8");
+      }
+      const stripW = 1086;
+      const stripH = 362;
+      const stripPaths = [];
+      for (let g = 1; g <= 4; g += 1) {
+        const file = path.join(tmp, `g${g}.png`);
+        const args = ["-size", `${stripW}x${stripH}`, "xc:none", "-fill", "#cc7733"];
+        for (let i = 0; i < 3; i += 1) {
+          const xCenter = 181 + i * 362;
+          args.push("-draw", `rectangle ${xCenter - 110},71 ${xCenter + 110},291`);
+        }
+        args.push(file);
+        assert.equal(spawnSync("magick", args, { encoding: "utf8" }).status, 0);
+        stripPaths.push(file);
+      }
+      const groupsArg = stripPaths.map((p, i) => `${i + 1}=${p}`).join(",");
+
+      const r = runAssets(
+        ["assemble", "unit:ash_scout:sprite", `--groups=${groupsArg}`, "--responsive-cell", "--no-animset", "--no-validate", "--no-debug-bundle"],
+        { ASSETS_PACK_ROOT: packRoot },
+      );
+      assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+
+      const manifest = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+      const asset = manifest.packs.flatMap((p) => p.assets).find((a) => a.id === "unit:ash_scout:sprite");
+      const m2 = asset._cell_dim.match(/^(\d+)x(\d+)$/);
+      assert.ok(m2, `_cell_dim shape: ${asset._cell_dim}`);
+      const cw = Number(m2[1]);
+      const ch = Number(m2[2]);
+      assert.ok(cw >= 192, `declared cell width 192 must be the floor; got ${asset._cell_dim} (role default 128 must NOT win)`);
+      assert.ok(ch >= 144, `declared cell height 144 must be the floor; got ${asset._cell_dim}`);
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }

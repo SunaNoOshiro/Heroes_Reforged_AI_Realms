@@ -36,13 +36,26 @@ import { repoRoot, pathExists, repoRelative, dateTimeStamp } from "./lib/repo-ut
 //     slices. Failure mode: ash_hound 2026-05-23 run produced
 //     leaping wolf paws clipped at adjacent-cell edges; idle wolves'
 //     snouts touched the right edge of cell 5.
-//   - Chroma-tinted frame (this version, v4): solid chroma fill
+//   - Chroma-tinted frame (v4, 2026-05-23): solid chroma fill
 //     plus a thin (4-px stroke) rectangle outline around each
 //     cell's safe zone, drawn in a frame color that lives inside
 //     the chroma-key kill zone. Visible to the AI as a clear "stay
 //     inside this box" cue, invisible after chroma-key. Inner safe
 //     zone reduced from 308×308 to 272×272 (~75 % cell width) so
 //     the implied pose footprint leaves margin for limb extension.
+//   - Dashed chroma-tinted frame (this version, v5, 2026-05-27):
+//     same chroma-tinted color as v4, but the outer + inner frames
+//     are drawn as DASHED rectangles (12-px dash, 6-px gap) instead
+//     of solid outlines. Drove this change: auroral_hound 2026-05-27
+//     produced gray rectangles at the v4 frame positions — the AI
+//     re-rendered solid green guide lines in neutral gray, which the
+//     chroma-key step cannot remove. A dashed line is a much
+//     stronger "this is a guide, not a real border" visual signal
+//     that the AI is less likely to substitute with a solid neutral
+//     fill. Combined with the new `scripts/declean-frame-leak.mjs`
+//     declean step (runs after chroma-key) and the validator's
+//     frame-leak detection, the failure mode is now caught + fixed
+//     automatically.
 //
 // Historical note: the pre-2026-05-22 template carried a WHITE
 // frame + 3 nested rectangles per cell and needed 4 flatten passes.
@@ -154,7 +167,17 @@ const STRIP_H = 362;
 // each side (top, bottom, left, right of cell).
 //
 // LAYOUT is built dynamically per --cells. Default cells=3 → 1086×362.
-const CELL_FRAME_THICKNESS = 4;
+export const CELL_FRAME_THICKNESS = 4;
+// v5 (2026-05-27) — dashed-frame parameters. The outer + inner frame
+// outlines are drawn as dashed rectangles instead of solid outlines.
+// Rationale: a dashed line is a far stronger "this is a layout
+// guide, not a border" visual signal — the AI is less likely to
+// substitute it with a solid neutral fill (which is what caused the
+// auroral_hound 2026-05-27 gray-frame leak). The `scripts/declean-
+// frame-leak.mjs` step reads these constants to know which bands to
+// scrub if a leak still occurs.
+export const FRAME_DASH_ON = 12;
+export const FRAME_DASH_OFF = 6;
 // Fraction of the outer safe zone the inner pose-target frame fills.
 // Drives both the visible inner-frame outline AND the reference-paste
 // size — they share this constant so the AI sees one coherent fill
@@ -164,8 +187,8 @@ const CELL_FRAME_THICKNESS = 4;
 // DEFAULT_CELL_FILL (0.92, scripts/assets.mjs cmdAssembleGroups) is
 // intentionally a bit higher; the corrective up-scale (~+8 %) the
 // per-cell normalizer applies stays gentle enough to preserve detail.
-const POSE_TARGET_FILL = 0.85;
-const LAYOUT = {
+export const POSE_TARGET_FILL = 0.85;
+export const LAYOUT = {
   cellW: CELL_W,
   stripW: CELL_W * 3,
   stripH: STRIP_H,
@@ -449,21 +472,29 @@ function buildBaseTemplateMagickArgs(profile, outPath) {
   //      up-scale to ~+8 %.
   // Both rectangles use the same chroma-tinted frame color so the
   // single chroma-key pass removes both cleanly.
+  //
+  // v5 (2026-05-27): the rectangles are drawn DASHED using the
+  // SVG-style `stroke-dasharray <on> <off>` directive inside each
+  // -draw call. This is a strong visual signal that the frames are
+  // layout guides, not real character outlines — the AI is less
+  // likely to substitute a dashed guide with a solid neutral fill
+  // (which is what caused the auroral_hound gray-frame leak).
   const innerPoseW = Math.max(1, Math.floor(LAYOUT.innerW * POSE_TARGET_FILL));
   const innerPoseH = Math.max(1, Math.floor(LAYOUT.innerH * POSE_TARGET_FILL));
   const innerPoseInsetX = Math.floor((LAYOUT.innerW - innerPoseW) / 2);
   const innerPoseInsetY = Math.floor((LAYOUT.innerH - innerPoseH) / 2);
+  const dash = `stroke-dasharray ${FRAME_DASH_ON} ${FRAME_DASH_OFF}`;
   for (let cell = 0; cell < LAYOUT.cells; cell += 1) {
     const x1 = cell * LAYOUT.cellW + LAYOUT.innerX;
     const y1 = LAYOUT.innerY;
     const x2 = x1 + LAYOUT.innerW;
     const y2 = y1 + LAYOUT.innerH;
-    args.push("-draw", `rectangle ${x1},${y1} ${x2},${y2}`);
+    args.push("-draw", `${dash} rectangle ${x1},${y1} ${x2},${y2}`);
     const px1 = x1 + innerPoseInsetX;
     const py1 = y1 + innerPoseInsetY;
     const px2 = px1 + innerPoseW;
     const py2 = py1 + innerPoseH;
-    args.push("-draw", `rectangle ${px1},${py1} ${px2},${py2}`);
+    args.push("-draw", `${dash} rectangle ${px1},${py1} ${px2},${py2}`);
   }
   args.push(outPath);
   return args;
@@ -658,4 +689,6 @@ async function main() {
   }
 }
 
-await main();
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await main();
+}

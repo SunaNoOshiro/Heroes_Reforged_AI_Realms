@@ -1,19 +1,79 @@
 # Asset-gen pipeline overview
 
-Two views of the codex asset-gen pipeline. The first shows what
-happens when an operator runs the canonical entry point
-(`npm run assets:codex-loop -- --unit <slug>`); the second shows the
-static module dependencies so you know where to look when something
-breaks.
+There are **two generation front-ends**, and they share one assembly /
+manifest / ledger / contract back-end:
 
-This doc is the **single source of truth** for the system map. Both
-the architecture wiki (Assets tab → Asset-gen pipeline) and the
-[`asset-gen-loop` skill](../../.agents/skills/asset-gen-loop/SKILL.md)
+| Front-end | Command | Status | Use for |
+|---|---|---|---|
+| **New approach** (template-transfer) | `npm run assets:generate-pack` | **Canonical** for full creature animation sets | generating / regenerating a whole pack of creatures |
+| Codex 4-group loop | `npm run assets:codex-loop` | Predecessor; still valid | one-off debugging, and as the reference for the assembly + QC machinery both paths share |
+
+The **new approach** (`scripts/assets-generate-pack.mjs`) generates a
+creature from one reference + per-animation rows on a common,
+scale-normalized body — cleaner identity and smoother 8-frame
+animations for ~6 image generations per creature — then feeds the
+result through the **same** `assets:assemble` / manifest / ledger /
+schema / CI contracts the codex loop uses. See
+[`new-approach-integration.md`](new-approach-integration.md) for the
+full how-to (and the note that its generator lives in the local-only,
+git-ignored `.new_approach/` scratch dir).
+
+This doc is the **single source of truth** for the system map. The
+new-approach flow diagram is below; the two codex diagrams that follow
+it document the **shared assembly + QC back-end** (assemble, sheet-QC,
+chroma, override, ledger) that the new approach also drives, plus the
+static module dependencies so you know where to look when something
+breaks. Both the architecture wiki (Assets tab → Asset-gen pipeline)
+and the [`asset-gen-loop` skill](../../.agents/skills/asset-gen-loop/SKILL.md)
 link here — AI agents can load it on-demand when they need the
 visual reference; humans read it through the wiki's rendered HTML
 (mermaid diagrams render to SVG).
 
-## End-to-end flow (one unit)
+## New-approach flow (one pack)
+
+```mermaid
+flowchart TB
+  OP["operator"] -->|"npm run assets:generate-pack --pack P"| GP
+
+  subgraph GPDRV["scripts/assets-generate-pack.mjs (driver)"]
+    GP["for each pending unit:&lt;id&gt;:sprite (not yet in ledger)"] --> DESC["synthesize .new_approach/creatures/&lt;slug&gt;/description.md from manifest _subject / _desc"]
+    DESC --> GEN["run_creature_pipeline.sh &lt;slug&gt; (template transfer)"]
+    GEN --> TOPACK["to_pack.py — transcode export → pack format"]
+    TOPACK --> VAL["assets:validate the 4 ids"]
+    VAL -->|"pass"| DONE["assets:done × 4 (reference, sprite, sprite:hiq, animset)"]
+    DONE -->|next unit| GP
+  end
+
+  subgraph LOCAL[".new_approach/ — LOCAL-ONLY scratch (git-ignored, not committed)"]
+    GEN -->|"≈6 image_gen calls"| ROWS["per-animation 8-frame rows"]
+    ROWS --> EXPORT["export/&lt;slug&gt;/ (frames + strips + manifest.json)"]
+    EXPORT --> TOPACK
+  end
+
+  subgraph OUTPUT["resources/packs/&lt;pack&gt;/ (committed)"]
+    TOPACK --> SHEET[("assets/sprites/&lt;slug&gt;.png + -hiq.png")]
+    TOPACK --> ANIM[("animations/&lt;slug&gt;.anim.json")]
+    TOPACK --> REF[("assets/references/&lt;slug&gt;.png + portraits/ + icons/units/")]
+    TOPACK --> MANROW[("mvp-asset-deliverables.json — 4 deliverable rows")]
+  end
+
+  DONE --> LEDGER[("mvp-asset-progress.json (ledger)")]
+```
+
+Resumable: a unit whose `.new_approach/export/<slug>/` already exists
+is **not** re-generated unless `--force-generate`. Flags: `--unit <id>`,
+`--limit <n>`, `--dry-run` (plan + write descriptions only),
+`--no-generate` (re-transcode an existing export), `--chroma
+<green|magenta>`. The audio bucket (sound bank + SFX) is still on the
+codex flow — a static image generator can't produce it.
+
+## Shared back-end — end-to-end flow (codex-loop view, one unit)
+
+The diagrams from here down document the assembly + QC machinery
+(`assets:assemble`, sheet-QC, dynamic chroma, override-cell, ledger)
+**both** front-ends drive. They are drawn around `assets:codex-loop`
+because that is where this machinery originated; the new approach calls
+the same `assets:*` subcommands through its `to_pack.py` adapter.
 
 ```mermaid
 flowchart TB
@@ -22,7 +82,9 @@ flowchart TB
   subgraph DRIVER["scripts/assets-codex-driver.mjs"]
     DRV["driver: prepare prompt + workspace"] --> SPAWN["spawn fresh codex exec"]
     SPAWN --> CDX["codex session"]
-    CDX --> POSTQC["per-group QC"]
+    CDX --> CHROMA["auto-chroma swap loop"]
+    CHROMA -->|"safe ✓"| POSTQC["per-group QC"]
+    CHROMA -->|"unsafe → swap+reset"| SPAWN
     POSTQC --> SHEETQC["sheet-QC convergence loop"]
     SHEETQC -->|next unit| DRV
   end
@@ -32,6 +94,21 @@ flowchart TB
     GEN -->|"remove_chroma_key.py × 4"| ALPHA["4 alpha-cutout strips"]
     ALPHA -->|"assets:assemble --groups=..."| ASM["composite runtime + hi-Q sheet + animset"]
     ASM -->|"assets:done × 3"| LEDG["sprite + hi-Q + animset marked done"]
+  end
+
+  subgraph CHROMAGRP["dynamic chroma (scripts/lib/chroma-*.mjs)"]
+    CHROMA -->|"empiricalRecheck on reference-alpha.png"| RCK["count body pixels in chroma fuzz radius"]
+    RCK -->|"unsafe + safer suggested"| SWAP["assets:resolve-chroma → sidecar + reset ledger"]
+    RCK -->|"safe"| OK["accept"]
+  end
+
+  subgraph EVAL["evaluator dispatcher (CLI-only; no HTTP API)"]
+    EVS -.-> EVDISPATCH{"--evaluator-agent"}
+    EVDISPATCH -->|"claude (default)"| ECLAUDE["claude -p (opus-4-7)"]
+    EVDISPATCH -->|"codex"| ECODEX["codex exec"]
+    EVDISPATCH -->|"gemini"| EGEMINI["gemini -p (2.5-pro)"]
+    EVDISPATCH -->|"opencode (future)"| EOC["opencode -p (stub)"]
+    EVDISPATCH -->|"heuristic"| EHEUR["heuristicSheetActions"]
   end
 
   subgraph QC["QC layers"]
@@ -53,7 +130,27 @@ flowchart TB
   LEDG --> LEDGER[("mvp-asset-progress.json")]
   APPLY --> MAN[("mvp-asset-deliverables.json _painted_cells_overrides")]
   ASM2 --> MAN
+  SWAP --> SIDECAR[("$UNIT_WORK/chroma.json")]
 ```
+
+**Auto-chroma swap loop**: After the reference image is produced, the
+driver runs `empiricalRecheck` (`scripts/lib/chroma-picker.mjs`) on
+`reference-alpha.png`. If the current chroma collides with body pixels
+AND a strictly safer profile exists, the driver writes the new pick to
+`$UNIT_WORK/chroma.json`, resets the unit's ledger entries, and
+re-runs the codex session with the new chroma embedded into the
+seed-template invocation. Cap `--auto-chroma-max-swaps` (default 2).
+Disable with `--no-auto-chroma`.
+
+**Evaluator routing (CLI-only)**: every vision-LLM call (sheet-QC,
+animation-flow) routes through `scripts/lib/evaluator/index.mjs`.
+All backends spawn a CLI subprocess — no HTTP API calls. Default
+agent is `claude` (opus-4-7); falls back through the chain (e.g.
+`claude → codex → gemini → heuristic`) when a CLI is missing.
+Per-call overrides: `--sheet-qc-agent`, `--anim-flow-agent`,
+`--chroma-eval-agent`. Env var `EVALUATOR_AGENT` is a process-wide
+default. Reserved future slot: `opencode` (when the OpenCode CLI
+integration lands).
 
 **Convergence**: the sheet-QC loop iterates up to `--sheet-qc-max-rounds`
 (default 5). It accepts when `eval-sheet` returns `actions: []`. On
@@ -261,6 +358,10 @@ flowchart LR
 
 ## Operational docs (next steps after grokking the diagrams)
 
+- [`docs/planning/new-approach-integration.md`](new-approach-integration.md) —
+  the **canonical** creature-generation path (`assets:generate-pack`):
+  per-creature flow, the `to_pack.py` adapter contract, and the
+  local-only `.new_approach/` prerequisite.
 - [`.agents/skills/asset-gen-loop/SKILL.md`](../../.agents/skills/asset-gen-loop/SKILL.md) —
   CLI surface (§1), workflow (§2), 4-group/3-poses rule (§4), sprite
   special case (§5), per-group QC (§5.5), sheet QC (§5.6), driver

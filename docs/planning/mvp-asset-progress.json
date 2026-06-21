@@ -14,20 +14,1112 @@
     "unit:ash_scout:reference": {
       "at": "2026-05-26T11:12:10.610Z"
     },
-    "unit:ash_scout:sprite": {
-      "at": "2026-05-26T11:30:42.788Z"
-    },
-    "unit:ash_scout:sprite:hiq": {
-      "at": "2026-05-26T11:30:42.930Z"
-    },
-    "unit:ash_scout:animset": {
-      "at": "2026-05-26T11:30:43.070Z"
-    },
     "unit:ash_scout:portrait": {
       "at": "2026-05-26T11:33:26.586Z"
     },
     "unit:ash_scout:icon": {
       "at": "2026-05-26T11:36:19.401Z"
+    },
+    "unit:auroral_hound:reference": {
+      "at": "2026-05-31T11:40:17.635Z"
+    },
+    "unit:auroral_hound:portrait": {
+      "at": "2026-05-31T11:40:18.201Z"
+    },
+    "unit:auroral_hound:icon": {
+      "at": "2026-05-31T11:40:18.339Z"
+    },
+    "unit:sporepod_slinger:reference": {
+      "at": "2026-06-13T16:38:26.692Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_slinger:sprite": {
+      "at": "2026-06-13T16:38:26.741Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_slinger:sprite:hiq": {
+      "at": "2026-06-13T16:38:26.788Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_slinger:portrait": {
+      "at": "2026-06-13T16:38:26.834Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_slinger:icon": {
+      "at": "2026-06-13T16:38:26.883Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_slinger:animset": {
+      "at": "2026-06-13T16:38:26.932Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_blightcaller:reference": {
+      "at": "2026-06-13T18:38:00.189Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_blightcaller:portrait": {
+      "at": "2026-06-13T18:38:00.342Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_blightcaller:icon": {
+      "at": "2026-06-13T18:38:00.392Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:reference": {
+      "at": "2026-06-13T18:50:15.194Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:sprite": {
+      "at": "2026-06-13T18:50:15.242Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:sprite:hiq": {
+      "at": "2026-06-13T18:50:15.288Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:portrait": {
+      "at": "2026-06-13T18:50:15.335Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:icon": {
+      "at": "2026-06-13T18:50:15.383Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporeguard_base:animset": {
+      "at": "2026-06-13T18:50:15.429Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecap_mystic:reference": {
+      "at": "2026-06-14T09:30:03.535Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporecap_mystic:sprite": {
+      "at": "2026-06-14T09:30:03.584Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporecap_mystic:sprite:hiq": {
+      "at": "2026-06-14T09:30:03.631Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporecap_mystic:portrait": {
+      "at": "2026-06-14T09:30:03.676Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporecap_mystic:icon": {
+      "at": "2026-06-14T09:30:03.722Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporecap_mystic:animset": {
+      "at": "2026-06-14T09:30:03.768Z",
+      "note": "re-processed via .new_approach (size+extraction fixes)"
+    },
+    "unit:sporepod_blightcaller:sprite": {
+      "at": "2026-06-14T10:29:55.239Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_blightcaller:sprite:hiq": {
+      "at": "2026-06-14T10:29:55.285Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporepod_blightcaller:animset": {
+      "at": "2026-06-14T10:29:55.422Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:reference": {
+      "at": "2026-06-14T10:36:12.036Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:sprite": {
+      "at": "2026-06-14T10:36:12.085Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:sprite:hiq": {
+      "at": "2026-06-14T10:36:12.132Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:portrait": {
+      "at": "2026-06-14T10:36:12.179Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:icon": {
+      "at": "2026-06-14T10:36:12.227Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_cordyceps_colossus:animset": {
+      "at": "2026-06-14T10:36:12.275Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:reference": {
+      "at": "2026-06-14T10:46:51.222Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:sprite": {
+      "at": "2026-06-14T10:46:51.268Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:sprite:hiq": {
+      "at": "2026-06-14T10:46:51.313Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:portrait": {
+      "at": "2026-06-14T10:46:51.358Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:icon": {
+      "at": "2026-06-14T10:46:51.405Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_stalker:animset": {
+      "at": "2026-06-14T10:46:51.451Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:reference": {
+      "at": "2026-06-14T10:57:36.823Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:sprite": {
+      "at": "2026-06-14T10:57:36.869Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:sprite:hiq": {
+      "at": "2026-06-14T10:57:36.916Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:portrait": {
+      "at": "2026-06-14T10:57:36.961Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:icon": {
+      "at": "2026-06-14T10:57:37.008Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporeshot_deadeye:animset": {
+      "at": "2026-06-14T10:57:37.054Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:reference": {
+      "at": "2026-06-14T11:08:13.249Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:sprite": {
+      "at": "2026-06-14T11:08:13.295Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:sprite:hiq": {
+      "at": "2026-06-14T11:08:13.342Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:portrait": {
+      "at": "2026-06-14T11:08:13.389Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:icon": {
+      "at": "2026-06-14T11:08:13.435Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sporecannon_boletaire:animset": {
+      "at": "2026-06-14T11:08:13.482Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:reference": {
+      "at": "2026-06-14T11:08:14.887Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:sprite": {
+      "at": "2026-06-14T11:08:14.933Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:sprite:hiq": {
+      "at": "2026-06-14T11:08:14.979Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:portrait": {
+      "at": "2026-06-14T11:08:15.025Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:icon": {
+      "at": "2026-06-14T11:08:15.070Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burrbomb_bombardier:animset": {
+      "at": "2026-06-14T11:08:15.118Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:reference": {
+      "at": "2026-06-14T11:16:09.264Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:sprite": {
+      "at": "2026-06-14T11:16:09.312Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:sprite:hiq": {
+      "at": "2026-06-14T11:16:09.359Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:portrait": {
+      "at": "2026-06-14T11:16:09.405Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:icon": {
+      "at": "2026-06-14T11:16:09.452Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:sovereign_myconarch:animset": {
+      "at": "2026-06-14T11:16:09.498Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:reference": {
+      "at": "2026-06-14T11:33:44.222Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:sprite": {
+      "at": "2026-06-14T11:33:44.270Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:sprite:hiq": {
+      "at": "2026-06-14T11:33:44.317Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:portrait": {
+      "at": "2026-06-14T11:33:44.366Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:icon": {
+      "at": "2026-06-14T11:33:44.415Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_bulwark:animset": {
+      "at": "2026-06-14T11:33:44.462Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:reference": {
+      "at": "2026-06-14T15:18:02.799Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:sprite": {
+      "at": "2026-06-14T15:18:02.847Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:sprite:hiq": {
+      "at": "2026-06-14T15:18:02.896Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:portrait": {
+      "at": "2026-06-14T15:18:02.941Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:icon": {
+      "at": "2026-06-14T15:18:02.990Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_titancap:animset": {
+      "at": "2026-06-14T15:18:03.038Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:reference": {
+      "at": "2026-06-14T15:35:30.650Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:sprite": {
+      "at": "2026-06-14T15:35:30.701Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:sprite:hiq": {
+      "at": "2026-06-14T15:35:30.752Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:portrait": {
+      "at": "2026-06-14T15:35:30.802Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:icon": {
+      "at": "2026-06-14T15:35:30.850Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_base:animset": {
+      "at": "2026-06-14T15:35:30.901Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:reference": {
+      "at": "2026-06-14T15:54:07.262Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:sprite": {
+      "at": "2026-06-14T15:54:07.318Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:sprite:hiq": {
+      "at": "2026-06-14T15:54:07.371Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:portrait": {
+      "at": "2026-06-14T15:54:07.424Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:icon": {
+      "at": "2026-06-14T15:54:07.473Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:myconid_sporestalker_upgrade:animset": {
+      "at": "2026-06-14T15:54:07.521Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:reference": {
+      "at": "2026-06-15T16:18:04.888Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:sprite": {
+      "at": "2026-06-15T16:18:04.934Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:sprite:hiq": {
+      "at": "2026-06-15T16:18:04.980Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:portrait": {
+      "at": "2026-06-15T16:18:05.025Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:icon": {
+      "at": "2026-06-15T16:18:05.070Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_slinger:animset": {
+      "at": "2026-06-15T16:18:05.115Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:reference": {
+      "at": "2026-06-15T16:35:53.295Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:sprite": {
+      "at": "2026-06-15T16:35:53.342Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:sprite:hiq": {
+      "at": "2026-06-15T16:35:53.388Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:portrait": {
+      "at": "2026-06-15T16:35:53.435Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:icon": {
+      "at": "2026-06-15T16:35:53.480Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornpip_seedstorm:animset": {
+      "at": "2026-06-15T16:35:53.526Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:reference": {
+      "at": "2026-06-15T16:49:23.365Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:sprite": {
+      "at": "2026-06-15T16:49:23.411Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:sprite:hiq": {
+      "at": "2026-06-15T16:49:23.463Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:portrait": {
+      "at": "2026-06-15T16:49:23.513Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:icon": {
+      "at": "2026-06-15T16:49:23.565Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden:animset": {
+      "at": "2026-06-15T16:49:23.615Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:reference": {
+      "at": "2026-06-15T17:04:44.791Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:sprite": {
+      "at": "2026-06-15T17:04:44.837Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:sprite:hiq": {
+      "at": "2026-06-15T17:04:44.882Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:portrait": {
+      "at": "2026-06-15T17:04:44.927Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:icon": {
+      "at": "2026-06-15T17:04:44.973Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomguard_thornwarden_ascended:animset": {
+      "at": "2026-06-15T17:04:45.018Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:reference": {
+      "at": "2026-06-15T17:23:18.956Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:sprite": {
+      "at": "2026-06-15T17:23:19.001Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:sprite:hiq": {
+      "at": "2026-06-15T17:23:19.045Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:portrait": {
+      "at": "2026-06-15T17:23:19.090Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:icon": {
+      "at": "2026-06-15T17:23:19.135Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_stalker:animset": {
+      "at": "2026-06-15T17:23:19.180Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:reference": {
+      "at": "2026-06-16T14:34:59.597Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:sprite": {
+      "at": "2026-06-16T14:34:59.648Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:sprite:hiq": {
+      "at": "2026-06-16T14:34:59.696Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:portrait": {
+      "at": "2026-06-16T14:34:59.745Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:icon": {
+      "at": "2026-06-16T14:34:59.793Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquill_deadeye:animset": {
+      "at": "2026-06-16T14:34:59.841Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:reference": {
+      "at": "2026-06-16T15:02:15.854Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:sprite": {
+      "at": "2026-06-16T15:02:15.903Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:sprite:hiq": {
+      "at": "2026-06-16T15:02:15.953Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:portrait": {
+      "at": "2026-06-16T15:02:16.003Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:icon": {
+      "at": "2026-06-16T15:02:16.053Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornquake_howitzer:animset": {
+      "at": "2026-06-16T15:02:16.102Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:reference": {
+      "at": "2026-06-16T15:22:06.057Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:sprite": {
+      "at": "2026-06-16T15:22:06.111Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:sprite:hiq": {
+      "at": "2026-06-16T15:22:06.169Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:portrait": {
+      "at": "2026-06-16T15:22:06.227Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:icon": {
+      "at": "2026-06-16T15:22:06.302Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporeweaver:animset": {
+      "at": "2026-06-16T15:22:06.361Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:reference": {
+      "at": "2026-06-16T15:37:48.085Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:sprite": {
+      "at": "2026-06-16T15:37:48.139Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:sprite:hiq": {
+      "at": "2026-06-16T15:37:48.192Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:portrait": {
+      "at": "2026-06-16T15:37:48.245Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:icon": {
+      "at": "2026-06-16T15:37:48.297Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:bloomcaster_sporemonarch:animset": {
+      "at": "2026-06-16T15:37:48.356Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:reference": {
+      "at": "2026-06-17T07:10:33.642Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:sprite": {
+      "at": "2026-06-17T07:10:33.691Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:sprite:hiq": {
+      "at": "2026-06-17T07:10:33.741Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:portrait": {
+      "at": "2026-06-17T07:10:33.791Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:icon": {
+      "at": "2026-06-17T07:10:33.843Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:burr_bombardier:animset": {
+      "at": "2026-06-17T07:10:33.897Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:reference": {
+      "at": "2026-06-17T07:30:51.915Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:sprite": {
+      "at": "2026-06-17T07:30:51.961Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:sprite:hiq": {
+      "at": "2026-06-17T07:30:52.006Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:portrait": {
+      "at": "2026-06-17T07:30:52.052Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:icon": {
+      "at": "2026-06-17T07:30:52.097Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_bulwark:animset": {
+      "at": "2026-06-17T07:30:52.141Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:reference": {
+      "at": "2026-06-17T07:56:04.299Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:sprite": {
+      "at": "2026-06-17T07:56:04.344Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:sprite:hiq": {
+      "at": "2026-06-17T07:56:04.388Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:portrait": {
+      "at": "2026-06-17T07:56:04.432Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:icon": {
+      "at": "2026-06-17T07:56:04.476Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:thornmaw_titanbloom:animset": {
+      "at": "2026-06-17T07:56:04.519Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:reference": {
+      "at": "2026-06-17T08:17:48.684Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:sprite": {
+      "at": "2026-06-17T08:17:48.728Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:sprite:hiq": {
+      "at": "2026-06-17T08:17:48.772Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:portrait": {
+      "at": "2026-06-17T08:17:48.817Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:icon": {
+      "at": "2026-06-17T08:17:48.860Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_blowstalk:animset": {
+      "at": "2026-06-17T08:17:48.904Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:reference": {
+      "at": "2026-06-17T12:36:22.106Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:sprite": {
+      "at": "2026-06-17T12:36:22.155Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:sprite:hiq": {
+      "at": "2026-06-17T12:36:22.206Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:portrait": {
+      "at": "2026-06-17T12:36:22.254Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:icon": {
+      "at": "2026-06-17T12:36:22.303Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:nightshade_corpsebloom:animset": {
+      "at": "2026-06-17T12:36:22.352Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_scout:sprite": {
+      "at": "2026-06-17T13:52:50.824Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_scout:sprite:hiq": {
+      "at": "2026-06-17T13:52:50.875Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_scout:animset": {
+      "at": "2026-06-17T13:52:51.027Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:reference": {
+      "at": "2026-06-18T15:39:09.248Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:sprite": {
+      "at": "2026-06-18T15:39:09.302Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:sprite:hiq": {
+      "at": "2026-06-18T15:39:09.351Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:portrait": {
+      "at": "2026-06-18T15:39:09.402Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:icon": {
+      "at": "2026-06-18T15:39:09.453Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_scout:animset": {
+      "at": "2026-06-18T15:39:09.503Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_hound:sprite": {
+      "at": "2026-06-18T15:59:46.711Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_hound:sprite:hiq": {
+      "at": "2026-06-18T15:59:46.764Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ash_hound:animset": {
+      "at": "2026-06-18T15:59:46.922Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:reference": {
+      "at": "2026-06-18T16:14:21.124Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:sprite": {
+      "at": "2026-06-18T16:14:21.171Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:sprite:hiq": {
+      "at": "2026-06-18T16:14:21.219Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:portrait": {
+      "at": "2026-06-18T16:14:21.266Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:icon": {
+      "at": "2026-06-18T16:14:21.312Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_hound:animset": {
+      "at": "2026-06-18T16:14:21.359Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:reference": {
+      "at": "2026-06-18T16:28:48.812Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:sprite": {
+      "at": "2026-06-18T16:28:48.861Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:sprite:hiq": {
+      "at": "2026-06-18T16:28:48.910Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:portrait": {
+      "at": "2026-06-18T16:28:48.959Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:icon": {
+      "at": "2026-06-18T16:28:49.008Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_archer:animset": {
+      "at": "2026-06-18T16:28:49.056Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:reference": {
+      "at": "2026-06-19T14:54:46.161Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:sprite": {
+      "at": "2026-06-19T14:54:46.218Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:sprite:hiq": {
+      "at": "2026-06-19T14:54:46.264Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:portrait": {
+      "at": "2026-06-19T14:54:46.307Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:icon": {
+      "at": "2026-06-19T14:54:46.354Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:ember_marksman:animset": {
+      "at": "2026-06-19T14:54:46.399Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:reference": {
+      "at": "2026-06-19T15:11:28.037Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:sprite": {
+      "at": "2026-06-19T15:11:28.083Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:sprite:hiq": {
+      "at": "2026-06-19T15:11:28.128Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:portrait": {
+      "at": "2026-06-19T15:11:28.175Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:icon": {
+      "at": "2026-06-19T15:11:28.221Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_knight:animset": {
+      "at": "2026-06-19T15:11:28.268Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:reference": {
+      "at": "2026-06-19T15:26:27.108Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:sprite": {
+      "at": "2026-06-19T15:26:27.153Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:sprite:hiq": {
+      "at": "2026-06-19T15:26:27.198Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:portrait": {
+      "at": "2026-06-19T15:26:27.243Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:icon": {
+      "at": "2026-06-19T15:26:27.287Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:pyre_knight:animset": {
+      "at": "2026-06-19T15:26:27.331Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:reference": {
+      "at": "2026-06-19T15:44:33.567Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:sprite": {
+      "at": "2026-06-19T15:44:33.612Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:sprite:hiq": {
+      "at": "2026-06-19T15:44:33.655Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:portrait": {
+      "at": "2026-06-19T15:44:33.699Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:icon": {
+      "at": "2026-06-19T15:44:33.742Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:emberbinder:animset": {
+      "at": "2026-06-19T15:44:33.786Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:reference": {
+      "at": "2026-06-19T15:59:16.324Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:sprite": {
+      "at": "2026-06-19T15:59:16.368Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:sprite:hiq": {
+      "at": "2026-06-19T15:59:16.412Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:portrait": {
+      "at": "2026-06-19T15:59:16.456Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:icon": {
+      "at": "2026-06-19T15:59:16.500Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:fireshaper:animset": {
+      "at": "2026-06-19T15:59:16.543Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:reference": {
+      "at": "2026-06-21T09:07:49.681Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:sprite": {
+      "at": "2026-06-21T09:07:49.733Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:sprite:hiq": {
+      "at": "2026-06-21T09:07:49.782Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:portrait": {
+      "at": "2026-06-21T09:07:49.830Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:icon": {
+      "at": "2026-06-21T09:07:49.879Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden:animset": {
+      "at": "2026-06-21T09:07:49.927Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:reference": {
+      "at": "2026-06-21T09:23:51.167Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:sprite": {
+      "at": "2026-06-21T09:23:51.213Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:sprite:hiq": {
+      "at": "2026-06-21T09:23:51.259Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:portrait": {
+      "at": "2026-06-21T09:23:51.304Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:icon": {
+      "at": "2026-06-21T09:23:51.350Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:warden_captain:animset": {
+      "at": "2026-06-21T09:23:51.394Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:reference": {
+      "at": "2026-06-21T09:39:21.838Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:sprite": {
+      "at": "2026-06-21T09:39:21.882Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:sprite:hiq": {
+      "at": "2026-06-21T09:39:21.927Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:portrait": {
+      "at": "2026-06-21T09:39:21.972Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:icon": {
+      "at": "2026-06-21T09:39:22.017Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:phoenix:animset": {
+      "at": "2026-06-21T09:39:22.062Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:reference": {
+      "at": "2026-06-21T09:54:53.745Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:sprite": {
+      "at": "2026-06-21T09:54:53.790Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:sprite:hiq": {
+      "at": "2026-06-21T09:54:53.833Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:portrait": {
+      "at": "2026-06-21T09:54:53.877Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:icon": {
+      "at": "2026-06-21T09:54:53.920Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:immortal_phoenix:animset": {
+      "at": "2026-06-21T09:54:53.964Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:reference": {
+      "at": "2026-06-21T14:26:10.632Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:sprite": {
+      "at": "2026-06-21T14:26:10.684Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:sprite:hiq": {
+      "at": "2026-06-21T14:26:10.734Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:portrait": {
+      "at": "2026-06-21T14:26:10.783Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:icon": {
+      "at": "2026-06-21T14:26:10.833Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_scout:animset": {
+      "at": "2026-06-21T14:26:10.881Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:reference": {
+      "at": "2026-06-21T14:43:35.810Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:sprite": {
+      "at": "2026-06-21T14:43:35.856Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:sprite:hiq": {
+      "at": "2026-06-21T14:43:35.900Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:portrait": {
+      "at": "2026-06-21T14:43:35.944Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:icon": {
+      "at": "2026-06-21T14:43:35.988Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:prism_binder:animset": {
+      "at": "2026-06-21T14:43:36.033Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:auroral_hound:sprite": {
+      "at": "2026-06-21T15:01:19.230Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:auroral_hound:sprite:hiq": {
+      "at": "2026-06-21T15:01:19.275Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:auroral_hound:animset": {
+      "at": "2026-06-21T15:01:19.406Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:reference": {
+      "at": "2026-06-21T15:18:29.818Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:sprite": {
+      "at": "2026-06-21T15:18:29.866Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:sprite:hiq": {
+      "at": "2026-06-21T15:18:29.911Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:portrait": {
+      "at": "2026-06-21T15:18:29.955Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:icon": {
+      "at": "2026-06-21T15:18:30.000Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:cinder_paladin:animset": {
+      "at": "2026-06-21T15:18:30.046Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:reference": {
+      "at": "2026-06-22T12:02:37.195Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:sprite": {
+      "at": "2026-06-22T12:02:37.250Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:sprite:hiq": {
+      "at": "2026-06-22T12:02:37.300Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:portrait": {
+      "at": "2026-06-22T12:02:37.351Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:icon": {
+      "at": "2026-06-22T12:02:37.402Z",
+      "note": "generated via .new_approach"
+    },
+    "unit:chromatic_phoenix:animset": {
+      "at": "2026-06-22T12:02:37.453Z",
+      "note": "generated via .new_approach"
     }
   }
 }

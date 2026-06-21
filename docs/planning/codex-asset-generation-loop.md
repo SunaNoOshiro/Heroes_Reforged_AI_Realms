@@ -1,5 +1,17 @@
 # Codex prompt — autonomous asset generation loop
 
+> **Superseded for full creature generation.** The canonical way to
+> generate / regenerate a creature's full animation set is now the
+> **new approach** (`npm run assets:generate-pack`) — see
+> [`new-approach-integration.md`](new-approach-integration.md). This
+> codex 4-group loop is the predecessor; keep it as the reference for
+> the **assembly + QC + contract back-end** (seed template, chroma
+> profiles, `assets:assemble`, sheet-QC, per-role dimension table,
+> ledger semantics) that the new approach reuses unchanged, and for
+> one-off debugging or any asset bucket the new approach does not yet
+> cover (e.g. audio). For the system map across both, see
+> [`asset-gen-pipeline-overview.md`](asset-gen-pipeline-overview.md).
+
 Paste the block below into Codex (or any agentic coding tool that has access to the
 built-in `image_gen` skill at `~/.codex/skills/.system/imagegen/SKILL.md`).
 
@@ -30,7 +42,7 @@ verbatim.
 | Output: 1 sprite (runtime size) | Output: 2 sprites — hi-Q master (`<slug>-hiq.png`, 2× cells) + runtime downscale |
 | 2 sequential `assets:done` (sprite + animset) | 3 sequential `assets:done` (sprite, sprite:hiq, animset) |
 | Reference is an ephemeral `$WORK/unit-references/<slug>/reference-alpha.png` | Reference is a manifest asset (`unit:<slug>:reference` → `assets/references/<slug>.png`), generated FIRST per unit and `assets:done`-marked before any sprite/portrait/icon |
-| Workspace: `.tmp/<YYYYMMDD-HHMMSS>/<id-safe>/` (one folder per asset) | Workspace: `.tmp/<YYYYMMDD>/<unit_slug>/<asset-kind>/` (one folder per unit, per-asset subfolders) |
+| Workspace: `.tmp/<YYYYMMDD-HHMMSS>/<id-safe>/` (one folder per asset) | Workspace: `.tmp/<YYYYMMDD_HHMMSS>/<unit_slug>/<asset-kind>/` (one folder per unit per run, per-asset subfolders; time suffix added 2026-05-27 so same-day re-runs no longer clobber prior strips) |
 
 **v2 per-sprite sequence (4 image_gen calls total):**
 
@@ -56,15 +68,22 @@ verbatim.
    with the seeded-preserve directive + the three idle `ai_pose_directive`
    strings from `prompt.txt`. Save the result as
    `$ASSET_WORK/group-1-idle-raw.png`.
-4. **Post-process group 1** — single chroma-key step (chroma-tinted
-   frame layout, 2026-05-23 v4):
+4. **Post-process group 1** — chroma-key + frame-leak declean
+   (chroma-tinted dashed-frame layout, 2026-05-27 v5):
    - `remove_chroma_key.py --input group-1-idle-raw.png --key-color
      $CHROMA --out group-1-idle.png --soft-matte
      --transparent-threshold 12 --opaque-threshold 220 --despill`.
+   - `node scripts/declean-frame-leak.mjs --in=group-1-idle.png
+     --in-place --cells=3` — scrub leftover frame-guide pixels
+     (soft-matte halo at the v5 frame positions; gray rectangle
+     residue if the AI substituted the dashed green guides with
+     neutral gray). Idempotent. The codex driver runs this
+     automatically when `--auto-declean-frames` is ON (default).
    No flatten step. Both the chroma fill and the chroma-tinted
-   frame outline share one chroma-key kill zone (frame delta is
-   ~26 from chroma; verified to key out cleanly with --despill).
-   Pipeline is identical to the reference-image pipeline (step 2).
+   dashed-frame outline share one chroma-key kill zone (frame delta
+   is ~26 from chroma; verified to key out cleanly with --despill).
+   Pipeline is identical to the reference-image pipeline (step 2),
+   plus the declean post-process specific to sprite groups.
    Character keeps every painted pixel except the actual chroma
    background and the frame outline.
 5. **Verify group 1** — `view_image group-1-idle-raw.png`. Confirm
@@ -77,6 +96,72 @@ verbatim.
    reference-alpha before each call — never use a prior group's
    output as identity reference. Each group has its own per-cell
    `ai_pose_directive` block in `prompt.txt`.
+
+   **Scale anchor across all four calls — TORSO-CONSTANT, not
+   bounding-box (CRITICAL, 2026-05-30).** Each animation phase is a
+   SEPARATE `image_gen` call, so the model re-establishes the
+   creature's absolute scale four independent times. The quantity that
+   must stay constant across all four calls is the creature's TORSO /
+   BODY CORE — the central body mass, EXCLUDING legs, neck, tail,
+   wings, weapons, and breath/FX. Do NOT anchor scale on the bounding
+   box (head-to-feet height, head-to-tail length, or the longest
+   visible span): a compact idle crouch and a stretched locomotion
+   leap have very different bounding boxes for the SAME animal, so
+   matching the bounding box across phases renders the crouch's torso
+   BIGGER than the run's — the exact "idle wolves bigger than the
+   rest" defect. The seeded-preserve directive's legacy "IDENTICAL
+   SCALE" rule (which measures the longest body dimension) is
+   SUPERSEDED by this torso rule for v2 sprites. Concretely, in EVERY
+   group call:
+   - The seeded mannequin in each cell's safe-zone box is the scale
+     reference. Draw the animated pose so its TORSO occupies the same
+     fraction of the cell as the mannequin's torso (torso width ≈ the
+     mannequin's torso width), regardless of how the limbs move.
+   - The safe-zone frame is a CONTAINMENT bound (maximum extent), NOT
+     a fill target. Let an extended pose's legs / tail / wings reach
+     toward the frame, and let a compact pose leave more empty space
+     around a SAME-SIZED torso. Never scale the whole creature UP just
+     to fill the frame, nor DOWN just because a pose is compact.
+   - Within one strip, every cell's torso matches within ~5%; ACROSS
+     the four phase strips the torso must hold the same absolute size
+     too — that is the only way the assembled sheet animates without
+     the creature pulsing bigger/smaller between phases.
+
+   **Silhouette consistency within a phase — POSE, not just scale
+   (2026-06-01).** Torso-constant scale is necessary but NOT sufficient:
+   two frames at the SAME torso mass still read as different sizes if
+   one stands taller, rears, or raises its head. So within ONE phase the
+   frames must ALSO share a constant SILHOUETTE ENVELOPE — same standing
+   height, body bulk, head height and neck angle — varying ONLY the
+   animated motion (idle: a subtle breath / weight-shift, NOT a raised
+   head; walk: the legs; attack: the strike arc; death: the collapse).
+   This is the PRIMARY (source-side) lever — the AI should not draw the
+   outlier at all. The driver injects it as a HARD requirement into every
+   group's `image_gen` instruction (`assets-codex-driver.mjs` ·
+   `buildPerUnitPrompt`, "POSE-SIZE CONSISTENCY" block + the idle-group
+   append). DOWNSTREAM, the assembler ALSO corrects a residual via an
+   intra-phase HEIGHT-equalize backstop: within a LOOP phase (idle,
+   locomotion — NOT the one-shot combat/death, whose frames have
+   intentional height progression: a strike lunges, a death pose
+   collapses recoil → fall → lie) it SHRINKS any cell whose torso-scaled
+   silhouette HEIGHT exceeds the group median by >10 % back toward it
+   (shrink-only, capped 0.80×, SKIPS airborne frames so a flight lift
+   survives), so a head-raised idle frame is pulled into line on
+   RE-ASSEMBLY with no regen (auroral idle cell-2: height 92→81 px).
+   Logged `[height-equalize]`; opt out `--no-height-equalize`. Both are
+   INTRA-phase only — cross-phase height differences (a lying death frame
+   is shorter than a standing idle) are correct and intended; and only
+   LOOPING phases are equalized, because one-shot sequences are MEANT to
+   change size frame to frame.
+
+   The assembler enforces the same definition downstream: it measures
+   eroded TORSO MASS (not bbox) and per-group scale-calibrates each
+   phase's median torso to the cross-group reference (the
+   `[group-calibrate]` log line; `scripts/lib/magick-bbox.mjs` ·
+   `calibratedBodyMeasure`). Generating at a constant torso keeps that
+   correction near-zero and avoids the [0.78,1.30]×median clamp having
+   to rescue an out-of-band phase (a phase whose torso overflows the
+   ceiling renders ~1.5× too big before calibration catches it).
 6.5. **Group-bbox validation — FATAL-only mode** (gate before assemble
    — split into fatal/advisory 2026-05-25). After all 4 chroma-keyed
    groups exist, run:
@@ -124,6 +209,57 @@ verbatim.
    `validateAsset` rejects mismatched hi-Q ↔ runtime `_cell_dim`
    pairs (catches the historical 192×192 hi-Q ↔ 128×96 runtime
    non-uniform-squash bug).
+
+   **Per-group scale calibration (2026-05-30):** the per-cell
+   normalize sizes every cell so its eroded TORSO MASS matches the
+   sheet median (clamped to [0.78,1.30]×median). Because each phase is
+   a separate `image_gen` call, a whole GROUP can drift in absolute
+   scale (auroral_hound's idle strip measured ~1.24× the other groups'
+   torso mass). Before clamping, the assembler computes a per-group
+   factor = cross-group-reference-median ÷ this-group's-median and
+   applies it to the clamp comparison, then divides it back out — so a
+   cell already inside the band is untouched (the factor is a no-op on
+   render), while a group whose torso OVERFLOWS the ceiling is rescued
+   to the median instead of pinning at 1.30× and rendering ~1.5× too
+   big (`scripts/lib/magick-bbox.mjs` · `calibratedBodyMeasure`, logged
+   as `[group-calibrate]`). This is the safety net for the cross-call
+   drift the source-side torso-constant rule (step 6) aims to prevent;
+   on a well-generated sheet it stays inert.
+
+   **Interior-hole repair (2026-05-31):** before measurement and
+   compositing, the assembler scans each group strip for TRUE interior
+   holes — transparent pixels fully ENCLOSED by body (not reachable from
+   the strip border) — and refills them (alpha→opaque, RGB grassfire-
+   inpainted from neighbouring body). This repairs the chroma-key
+   "transparent head / streak" casualty: wherever a creature's body
+   colour drifts within the key's fuzz radius (the auroral hound's
+   teal/azure aurora streaks vs a GREEN key dropped 4–7 % of the torso),
+   the key punches see-through holes INTO the silhouette. It is chroma-
+   AND creature-agnostic — the only robust extraction fix where NO single
+   key colour is collision-free for a multi-hue subject. Leg gaps /
+   concavities open to the border are exterior and untouched, so the
+   silhouette is preserved (`scripts/lib/hole-fill.mjs`, logged as
+   `[hole-fill]`; opt out with `--no-hole-fill`). This is now the PRIMARY
+   casualty defence — the chroma auto-swap leans on it instead of chasing
+   sub-2 % over-extraction.
+
+   **Strip-resolution normalization (2026-05-29):** before slicing,
+   the assembler resizes any input strip whose height ≠ the layout
+   height (362 px, the `--cells=3` seed-template height) back to 362 px
+   with the aspect preserved (so image_gen's native 2172×724 output →
+   1086×362). The agent therefore no longer needs to downscale strips
+   by hand. This closes a whole failure class: when the agent
+   downscaled only SOME of the four group strips (observed: idle at 1×
+   = 1086×362, the three auto-regen strips left at 2× = 2172×724), the
+   mixed resolution poisoned the cross-cell torso-mass median — a 2×
+   strip carries ~4× the pixel mass for the same creature, so the
+   sheet-QC read the 1× cells as "tiny" and wrote runaway `target_fill`
+   overrides (cell giants at 1.5, an empty speck at 0.115). The
+   normalization is deterministic and on by default; opt out with
+   `--no-strip-normalize`. It also means the `--cell-size=<runtime WxH>`
+   hint above is a convenience, not a correctness requirement — the
+   measurement no longer depends on the strip arriving at any
+   particular resolution.
 
 8. **Visual review** — `view_image` the hi-Q sheet at the manifest's
    hi-Q path (`<slug>-hiq.png`). One bad group = regen ONLY that
@@ -366,22 +502,53 @@ For each asset:
 
 4. Build the `image_gen` prompt. Take everything in `$ASSET_WORK/prompt.txt` verbatim
    (it carries style anchor, palette hex, role spec, subject block). If the role
-   requires alpha, read `CHROMA_NAME` from the prompt's manifest-locked
-   `Chroma profile:` line (set per pack in `mvp-asset-deliverables.json#_defaults._chroma`,
-   overridable per asset). DO NOT re-derive it from the subject palette —
-   the BOUNDARY color of each profile is the actual extraction risk, not
-   the chroma color itself:
+   requires alpha, read `CHROMA_NAME` from the prompt's `Chroma profile:`
+   line — but **prefer the sidecar `$UNIT_WORK/chroma.json` when it
+   exists** (the driver's auto-chroma loop may have already swapped the
+   chroma after an empirical re-check on the generated reference; see
+   `.agents/skills/asset-gen-loop/SKILL.md` § 5.7). **The re-check
+   measures the RAW pre-key reference (`reference/raw.png`) with the
+   chroma fill excluded by color, NOT the post-key `reference-alpha.png`
+   (2026-05-30 fix).** Measuring the post-key cutout was a blind spot:
+   the casualty pixels the chroma-key over-extracted (teal/azure fur
+   adjacent to green) are ALREADY transparent there, so the green
+   collision always read 0px and the loop never swapped — the
+   "transparent head" defect. On the RAW image those casualties are
+   still opaque, so green's over-extraction is visible (auroral_hound:
+   green 3709px / 0.90% vs magenta 0px). **The auto-swap now fires ONLY
+   on the ABSOLUTE gate (>2% of the body genuinely erased); the old
+   `relative` trigger is disabled (`relImprovementFactor:0`,
+   2026-05-31).** That trigger measured an ALTERNATIVE chroma's collision
+   on an image generated with the CURRENT chroma — but the dominant
+   signal there is chroma BLEED (the AI rim-lighting the subject in the
+   background colour), present only for the current colour, so an
+   alternative always read ~0px and the loop ping-ponged
+   green→magenta→green, burning a full codex regen per hop and often
+   landing back on the original colliding colour. Sub-2% "transparent
+   head" casualties are now repaired by the assembler's interior-hole
+   fill instead of chased by a swap, and an **oscillation guard** refuses
+   to swap to any chroma already tried this unit (tracked in the
+   sidecar's `tried` list). The static palette-
+   conflict table below is now a fallback / explanation for the
+   automated picker in `scripts/lib/chroma-picker.mjs#pickChromaProfile`,
+   which scores each candidate chroma against the unit's declared
+   palette + signature hexes using maximin distance:
 
-   | Profile | Boundary | Eats palettes containing |
-   |---|---|---|
-   | `green`   | magenta `#ff00ff` | green/forest leaf tones |
-   | `magenta` | yellow `#ffff00`  | fire-yellow, gold, bright orange (50 % fuzz radius ~127 RGB) |
-   | `blue`    | yellow `#ffff00`  | fire-yellow, gold, bright orange (same) |
+   | Profile | Chroma hex | Boundary | Eats palettes containing |
+   |---|---|---|---|
+   | `green`   | `#00ff00` | magenta `#ff00ff` | green/forest leaf tones, **teal/cyan iridescent fur** (auroral hound's signature), bright lime highlights |
+   | `magenta` | `#ff00ff` | yellow `#ffff00`  | fire-yellow, gold, bright orange (50 % fuzz radius ~127 RGB), hot pink, fuchsia |
+   | `blue`    | `#0000ff` | yellow `#ffff00`  | fire-yellow, gold, bright orange (same), **azure/cyan accents** (frost/ice palettes), pure blue rim light |
 
-   Resolve the hex:
+   Resolve the hex (prefer sidecar):
 
-       CHROMA_NAME=$(grep -m1 '^Chroma profile:' "$ASSET_WORK/prompt.txt" \
-         | sed -E 's/^Chroma profile: ([a-z]+).*/\1/')
+       # 1. Sidecar wins if it exists (auto-chroma swap result)
+       if [[ -f "$UNIT_WORK/chroma.json" ]]; then
+         CHROMA_NAME=$(jq -r '.chosen' "$UNIT_WORK/chroma.json")
+       else
+         CHROMA_NAME=$(grep -m1 '^Chroma profile:' "$ASSET_WORK/prompt.txt" \
+           | sed -E 's/^Chroma profile: ([a-z]+).*/\1/')
+       fi
        [[ -z "$CHROMA_NAME" ]] && CHROMA_NAME=green   # safe fallback (warm palettes survive)
        case "$CHROMA_NAME" in
          green)   CHROMA="#00ff00" ;;
@@ -822,6 +989,10 @@ For each asset:
            in the strip must match that measurement within 5%. Do NOT
            enlarge or shrink the character between cells. Cell-to-cell
            variance is reserved for POSE only, never SIZE.
+           (SUPERSEDED for v2 sprites: anchor scale on the TORSO /
+           body core, NOT the longest body dimension — see the v2
+           "Scale anchor … TORSO-CONSTANT" block above. Matching the
+           bounding box across phases inflates compact poses' torsos.)
 
        (6) CHROMA IS A MARKER, NOT LIGHTING. The bright ${CHROMA_NAME}
            field behind and around each creature (the INNER box,
@@ -1118,6 +1289,10 @@ For each asset:
            in the strip must match that measurement within 5%. Do NOT
            enlarge or shrink the character between cells. Cell-to-cell
            variance is reserved for POSE only, never SIZE.
+           (SUPERSEDED for v2 sprites: anchor scale on the TORSO /
+           body core, NOT the longest body dimension — see the v2
+           "Scale anchor … TORSO-CONSTANT" block above. Matching the
+           bounding box across phases inflates compact poses' torsos.)
 
        Feet anchor at the bottom edge of the INNER square (or, for
        colossal creatures, centered vertically inside the INNER
@@ -1497,6 +1672,10 @@ sheet reflects the QC corrections.
 - `_painted_cells_overrides.<index>.target_fill` (0 < x ≤ 1).
 - `_painted_cells_overrides.<index>.cell_padding_px` (integer ≥ 0).
 - `_painted_cells_overrides.<index>.direction` ("left" | "right").
+- `_painted_cells_overrides.<index>.airborne` (bool) — vertical anchor:
+  grounded (default, incl. all movement) vs a modest lift for fully-aloft
+  frames. Also a per-asset `_airborne: true` default for always-flying
+  creatures (death still grounded).
 
 The assembler reads these and merges per cell over the shared
 painted_cells template defaults.
@@ -1538,47 +1717,48 @@ the sheet, with THREE evaluation layers feeding it.
 
 1. **Deterministic heuristic**
    ([scripts/lib/sheet-vision.mjs](../../scripts/lib/sheet-vision.mjs)).
-   Per cell, three measurements:
-   - **bbox** (full silhouette extent — includes extended weapons /
-     limbs).
-   - **silhouette AREA** (opaque pixel count — secondary scale signal).
-   - **bodyBbox** (bbox AFTER eroding thin extensions via
-     `bodyExtent()` in [scripts/lib/magick-bbox.mjs](../../scripts/lib/magick-bbox.mjs)
-     — sword blades, bowstrings, arrow tips peeled off). `bodyBbox.h`
-     is the **primary character-scale signal**: it tracks "perceived
-     character height" without false-firing on poses with extended
-     weapons. Erosion radius scales with cell size (2 px on 96-cell,
-     1 px on tiny UI cells).
+   The size signal is **PERCEIVED SIZE = torso MASS**: opaque pixel
+   count AFTER eroding thin extensions (`bodyMass()` in
+   [scripts/lib/magick-bbox.mjs](../../scripts/lib/magick-bbox.mjs)),
+   as an equivalent diameter. Wings, tails, fur and outstretched limbs
+   erode away, so it tracks the creature's core regardless of pose —
+   the SAME metric the assembler anchors on (`perceivedBodyMeasure` in
+   [scripts/assets.mjs](../../scripts/assets.mjs)), so the QC never
+   fights the scaler. `bbox` / `bodyBbox` / `area` are still measured
+   and reported to the LLM but are NOT the primary size signal.
 
-   Per group: medians + max for area / bbox / aspect / **bodyBbox**.
-   Flags:
-   - `small-body-h` / `large-body-h`: bodyBbox.h outside phase-aware
-     bounds × `group_median_bodyBbox.h`. Phase-aware: idle 0.90/1.12
-     (standing peers should match tightly), locomotion 0.78/1.30
-     (passing pose is lower), combat 0.70/1.40 (contact pose is lower),
-     death 0.25/1.70 (progressive collapse → lying flat is naturally
-     compact). Rescale factor = `group_median_bodyBbox.h / cell.bodyBbox.h`
-     — direct geometric correction.
-   - `small-area` / `large-area`: area outside `[0.65, 1.50] ×
-     group_median_area`. Catastrophic-only fallback (catches small-wolf
-     renders that body-h might miss); body-h takes precedence when
-     both fire.
-   - `overflow-w` / `overflow-h`: bbox extends past `0.92 × cell_dim`
-     (hard constraint; forced shrink to 0.85 × cell_dim, bypasses
-     damping).
+   Per group: median perceived size. Flags:
+   - `small-body-h` / `large-body-h`: perceived size outside phase-aware
+     bounds × group median. Pose-invariant ⇒ TIGHT bounds every phase
+     (idle 0.90/1.12, locomotion 0.85/1.18, combat 0.84/1.20, death
+     0.82/1.20). Rescale factor = `group_median_perceived / cell_perceived`.
+   - `small-area` / `large-area`: FALLBACK only — fires when torso mass
+     can't be measured (too-thin pose erodes to nothing); a flat/lying
+     pose legitimately has low area and is NOT flagged.
+   - `overflow-w` / `overflow-h`: bbox past `0.92 × cell_dim` (hard
+     constraint; forced shrink, bypasses damping).
 
-   Aspect ratio is REPORTED to the LLM but NOT flagged by the
-   heuristic — anatomy judgement is the LLM's job. The previous
-   aspect-break heuristic over-fired on legitimate pose variance.
+   **Known limit:** torso mass equalizes the common case but cannot
+   tell a "puffed"/splayed body (big bbox, normal mass → reads large)
+   from a spread-wing crouch (big bbox, normal mass → fine). That
+   perceptual call is the vision LLM's job.
 
-2. **Sheet vision LLM** (`buildSheetEvalPrompt` + codex call).
-   Receives the sheet image + per-cell measurements (full bbox + body
-   bbox + area + aspect + body aspect) + per-group medians (incl.
-   `medianBodyH`, `medianBodyW`) + outlier flags + per-phase
-   animation-flow rules. The prompt explicitly teaches the model
-   that **body bbox is the primary scale signal** and that multiplying
-   `target_fill` by F scales `bodyBbox.h` by F. Returns `rescale` /
-   `flip` / `override` / `regen`.
+2. **Sheet vision LLM** (`buildSheetEvalPrompt` + codex call) — the
+   AUTHORITATIVE size judge. Receives the sheet image + measurements +
+   per-group medians + flags + per-phase rules. The prompt tells the
+   model to judge size by EYE — compare the BODY/torso across frames,
+   IGNORE wing/tail/fur/limb spread; the deterministic `body-size`
+   number is a HINT, not authoritative (a puffed body reads larger at
+   equal mass). It also sets per-frame VERTICAL anchoring via `airborne`
+   on an `override` action: GROUNDED by default — including ALL
+   locomotion/movement (creatures move on their legs, even a bird),
+   idle, and lying. `airborne: true` for frames off the ground with NO
+   foot planted flat: sustained flight / leap apex / dive; a WINGED
+   creature mid-strike with wings in an active beat (combat contact); or
+   feet OBSCURED by an effect (flame/dust/motes) with no visible ground
+   line — do NOT assume a hidden planted foot. The flow has no landing
+   phase, so a winged strike is never downgraded to a "landing". Returns
+   `rescale` / `flip` / `override` / `regen`.
 
 3. **Animation-flow LLM pass** (`buildAnimationFlowPrompt`, opt-in via
    `--check-animation-flow` — default ON in the driver). Extracts
@@ -1599,8 +1779,14 @@ the sheet, with THREE evaluation layers feeding it.
   damping. Clamped to (0, 1.5].
 - `flip`: `{ cell, reason }` — global cell index (0-11); driver maps
   to (group, in-group-cell) and invokes `assets:flip-cell`.
-- `override`: `{ cell, target_fill?, padding_px?, direction?, reason }`
-  — direct manifest edit when `rescale` doesn't suffice.
+- `override`: `{ cell, target_fill?, padding_px?, direction?, airborne?, reason }`
+  — direct manifest edit when `rescale` doesn't suffice. `airborne`
+  (bool) sets per-frame vertical anchoring: grounded (feet on the
+  baseline) by default — including all locomotion/movement, idle, and
+  lying — and a modest lift above the baseline when `true` (frames off
+  the ground with no foot planted flat: sustained flight, leap apex,
+  dive, a winged creature's combat strike with active wings, or feet
+  obscured by an effect with no visible ground line).
 - `regen`: `{ cell, reason }` — the pose itself is wrong (anatomy,
   identity drift, mismatched animation). With `--auto-regen` (default
   ON) the driver spawns a fresh `codex exec` scoped to
@@ -1617,8 +1803,12 @@ while round ≤ --sheet-qc-max-rounds (default 5):
   result = eval-sheet (heuristic ∪ vision ∪ animation-flow)
   if result.actions empty:  ACCEPT, exit
   oscillation guard:  cells whose rescale direction FLIPPED across
-                      rounds get PROMOTED rescale → regen (the pose
-                      shape can't be fixed by uniform scaling).
+                      rounds REVERT to the assembler-normalized size
+                      (clear the override) + lock — NOT a regen
+                      (2026-05-31). The deterministic torso-mass
+                      normalize already equalizes to ~7%, so an
+                      oscillating cell is a QC artifact, not a defect;
+                      promoting to regen just burned codex credits.
   apply rescale / flip / override
   if regen actions remain AND --auto-regen:
     for each phase with regen:  spawn codex --only-group=<phase>
@@ -1640,13 +1830,24 @@ while round ≤ --sheet-qc-max-rounds (default 5):
   requires `ratio_w == ratio_h` and both integer (e.g. runtime 128×96
   + hi-Q 256×192 → 2× / 2× = valid). Wide poses (combat-strike,
   lying-death) extend horizontally without forcing the cell taller.
-  **Scale anchors on role-default hi-Q cellMin** when this flag is on
-  (v3) — without the anchor, `target_fill > 1` is an infinite cell-
-  growth escalator (each pass measures bigger bbox, grows more). With
-  it, tf=1.06 + role 192 hi-Q always projects to 204 hi-Q → runtime
-  cell of 112; stable across calls. The manifest `_dim` / `_cell_dim`
-  and animset `frameSize` update in lockstep; tests read live dims via
-  `readSpriteDims(assetId)` rather than hardcoding.
+  **Scale anchors on a content-derived FILL target** (v5, 2026-06-01;
+  superseded the v3 role-default anchor). The render scale (`fillScale-
+  AnchorMin`) sizes the creature so its LARGEST pose's full silhouette
+  fills `FILL_TARGET≈0.88` of the AUTHORED cell, measured along that
+  pose's max-axis (a WIDE creature fills cell WIDTH, a TALL one HEIGHT).
+  WHY it replaced the v3 role-default anchor: anchoring on the generic
+  role-default cell left every creature at ~50 % of its own (larger)
+  per-asset cell — wasted padding, units read small (phoenix idle 47 %).
+  WHY it doesn't escalate (the v3 fear): the target is derived from
+  FIXED inputs — the content's max (full ÷ torso) ratio + the manifest
+  cell — so it's a fixed scale; the largest pose lands <100 % ⇒ the
+  responsive grow never fires ("no expansion needed" every pass) ⇒ no
+  feedback loop. (Naively anchoring on the *current* cell DOES escalate:
+  body fills cell → wings overflow → cell grows → sync persists → grows
+  more.) The manifest `_dim` / `_cell_dim` and animset `frameSize`
+  update in lockstep; tests read live dims via `readSpriteDims(assetId)`
+  and assert RELATIVE size effects (not absolute px, which the fill
+  scale shifts).
 - `--body-anchor` / `--no-body-anchor` — auto-ON when
   `--responsive-cell` is set (v4). Per-cell composite anchors on the
   **body-bbox center** (post-erosion) instead of bbox center. Without

@@ -65,6 +65,9 @@ import process from "node:process";
 
 import { repoRoot, repoRelative, dateTimeStamp, defaultDebugDir } from "./lib/repo-utils.mjs";
 import { runQcLoop, autoDecide } from "./lib/qc-loop.mjs";
+import { readSidecar as readChromaSidecar, writeSidecar as writeChromaSidecar, resolveChromaForAsset } from "./lib/chroma-sidecar.mjs";
+import { rekeyStrip } from "./lib/chroma-rekey.mjs";
+import { empiricalRecheck, DEFAULT_PROFILES as CHROMA_DEFAULT_PROFILES } from "./lib/chroma-picker.mjs";
 
 const MANIFEST_PATH = path.join(
   repoRoot,
@@ -113,11 +116,15 @@ function parseArgs(argv) {
     qcJudge: "auto",     // "auto" (deterministic) | "codex" (LLM-judgment)
     onlyGroup: null,     // when set: regen-only mode for ONE group strip
     skipSheetQc: false,
-    // 5 rounds (bumped 3 → 5 on 2026-05-26 with auto-regen): round 1-2
-    // catch the obvious geometric outliers, round 3-4 catch any cells
-    // that flip the median + handle auto-regen results, round 5 is the
-    // convergence safety net.
-    sheetQcMaxRounds: 5,
+    // Sheet-QC rounds. Collapsed 5 → 2 on 2026-06-02: with size owned
+    // deterministically by the assembler (sheet-vision `flagSize` off, no
+    // peer-size `rescale` actions) the multi-round rescale loop that needed
+    // 3-5 rounds to converge is GONE, and the deterministic frame gate now
+    // front-runs structural defects PRE-assembly. So a clean sheet accepts
+    // in round 1 (one vision pass — the loop early-exits on 0 actions), and
+    // round 2 only runs to VERIFY a flip/airborne fix (or an auto-regen
+    // result) that round 1 applied. Override with --sheet-qc-max-rounds.
+    sheetQcMaxRounds: 2,
     // `always` unions the vision LLM's actions with the deterministic
     // per-group heuristic — vision wins on overlapping cells, heuristic
     // fills the gaps. Default switched from `heuristic` (fallback-only)
@@ -143,11 +150,85 @@ function parseArgs(argv) {
     // codex spend.
     autoRegen: true,
     autoRegenMaxPerPhase: 2,
+    // Auto-declean (2026-05-27): after the codex session exits, run
+    // `scripts/declean-frame-leak.mjs` on every group strip the codex
+    // session left in $UNIT_WORK/sprite/. Scrubs the soft-matte halo
+    // and any gray-frame leak at the seed-template's frame positions
+    // so `validate-group-bbox` doesn't see them as boundary-touch
+    // failures. Default ON — disable with --no-auto-declean-frames.
+    autoDecleanFrames: true,
+    // Frame gate (2026-06-02): after declean (and BEFORE per-group QC /
+    // assembly) run the deterministic pre-assembly gate
+    // (scripts/lib/frame-gate.mjs via `assets gate-group`) on every group
+    // strip — MISSING / DUPLICATE / SCALE_OUTLIER / phase-motion / FLIP,
+    // computed from pixel "main points" with ZERO LLM tokens. Default ON
+    // and ADVISORY: it REPORTS blocking groups (like per-group QC) so the
+    // sprite still ships. `gateAutoRegen` (default OFF, opt-in) makes a
+    // blocking group spawn a fresh codex `--only-group=<phase>` regen
+    // whose prompt NAMES the deterministic defect, capped per phase.
+    frameGate: true,
+    gateAutoRegen: false,
+    gateAutoRegenMaxPerPhase: 2,
+    // Re-key from raw (2026-06-02): replace the agent's edge-eating
+    // remove_chroma_key output with a conservative ImageMagick key +
+    // adaptive despill (scripts/lib/chroma-rekey.mjs), keyed with the
+    // unit's manifest chroma. Fixes the "transparent holes / chewed
+    // edges" on dark creatures. Default ON; --no-rekey-from-raw opts out.
+    // Single-call generation (2026-06-02, EXPERIMENTAL, opt-in). Instead of
+    // FOUR separate image_gen calls (which drift in style/direction/identity
+    // across groups), render ALL 12 frames in ONE image (a 4-row × 3-col
+    // grid) so they share a single generation and stay consistent by
+    // construction. The driver then slices the 4 rows back into the group
+    // strips the rest of the pipeline consumes. Enable with --single-call-gen.
+    singleCallGen: false,
+    // Two-call generation (2026-06-08, EXPERIMENTAL, opt-in). The sweet spot
+    // between 4-call (high-res but drifts) and single-call (consistent but
+    // low-res): TWO image_gen calls of 6 frames each (2-row × 3-col grid at
+    // 1536×1024 → 512×512 cells = 2× the per-pose pixels of single-call, and
+    // SQUARE cells with room for upright poses). Call A = idle+locomotion,
+    // Call B = combat+death (B references A's output). Driver slices each
+    // into 2 rows → the 4 group strips. Enable with --two-call-gen.
+    twoCallGen: false,
+    rekeyFromRaw: true,
+    // Per-cell size equalize (2026-06-02): after the final assembly, run
+    // `assets equalize-groups --per-cell` so every frame reads at the same
+    // on-screen size (deterministic, one-shot). Default ON.
+    equalizeGroups: true,
+    // Evaluator routing (2026-05-28): pluggable vision-LLM backend for
+    // every eval-sheet / animation-flow / chroma-eval call. Defaults
+    // to claude (opus-4-7) with auto-fallback to codex then heuristic
+    // when the claude CLI isn't available. evaluatorAgent is the
+    // global default; per-site overrides win when set.
+    evaluatorAgent: null,        // null → resolveDefaultAgent picks env > "claude"
+    evaluatorModel: null,        // null → backend default (opus-4-7 for claude)
+    sheetQcAgent: null,          // overrides evaluatorAgent for sheet-QC
+    animFlowAgent: null,         // overrides evaluatorAgent for animation-flow
+    chromaEvalAgent: null,       // overrides evaluatorAgent for chroma re-check
+    claudeBin: "claude",
+    geminiBin: "gemini",
+    opencodeBin: "opencode",
+    // Auto-chroma (2026-05-28): after a unit's reference is generated,
+    // empirically check whether the chosen chroma color collides with
+    // body pixels; if unsafe, swap to a safer profile and re-run the
+    // unit (cap 2 swaps). ON by default — disable with --no-auto-chroma.
+    autoChroma: true,
+    autoChromaMaxSwaps: 2,
   };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+  // Pre-process `--flag=value` into `--flag value` so both forms work
+  // (npm scripts and operator habits vary; both should be accepted).
+  const normalized = [];
+  for (const raw of argv) {
+    const eq = raw.startsWith("--") ? raw.indexOf("=") : -1;
+    if (eq > 0) {
+      normalized.push(raw.slice(0, eq), raw.slice(eq + 1));
+    } else {
+      normalized.push(raw);
+    }
+  }
+  for (let i = 0; i < normalized.length; i += 1) {
+    const arg = normalized[i];
     const take = () => {
-      const v = argv[i + 1];
+      const v = normalized[i + 1];
       if (v === undefined) throw new Error(`Missing value for ${arg}`);
       i += 1;
       return v;
@@ -188,6 +269,32 @@ function parseArgs(argv) {
       case "--no-auto-regen": opts.autoRegen = false; break;
       case "--auto-regen": opts.autoRegen = true; break;
       case "--auto-regen-max-per-phase": opts.autoRegenMaxPerPhase = Number.parseInt(take(), 10); break;
+      case "--auto-declean-frames": opts.autoDecleanFrames = true; break;
+      case "--no-auto-declean-frames": opts.autoDecleanFrames = false; break;
+      case "--frame-gate": opts.frameGate = true; break;
+      case "--no-frame-gate": opts.frameGate = false; break;
+      case "--gate-auto-regen": opts.gateAutoRegen = true; break;
+      case "--no-gate-auto-regen": opts.gateAutoRegen = false; break;
+      case "--gate-auto-regen-max-per-phase": opts.gateAutoRegenMaxPerPhase = Number.parseInt(take(), 10); break;
+      case "--single-call-gen": opts.singleCallGen = true; break;
+      case "--no-single-call-gen": opts.singleCallGen = false; break;
+      case "--two-call-gen": opts.twoCallGen = true; break;
+      case "--no-two-call-gen": opts.twoCallGen = false; break;
+      case "--rekey-from-raw": opts.rekeyFromRaw = true; break;
+      case "--no-rekey-from-raw": opts.rekeyFromRaw = false; break;
+      case "--equalize-groups": opts.equalizeGroups = true; break;
+      case "--no-equalize-groups": opts.equalizeGroups = false; break;
+      case "--evaluator-agent": opts.evaluatorAgent = take(); break;
+      case "--evaluator-model": opts.evaluatorModel = take(); break;
+      case "--sheet-qc-agent": opts.sheetQcAgent = take(); break;
+      case "--anim-flow-agent": opts.animFlowAgent = take(); break;
+      case "--chroma-eval-agent": opts.chromaEvalAgent = take(); break;
+      case "--claude-bin": opts.claudeBin = take(); break;
+      case "--gemini-bin": opts.geminiBin = take(); break;
+      case "--opencode-bin": opts.opencodeBin = take(); break;
+      case "--auto-chroma": opts.autoChroma = true; break;
+      case "--no-auto-chroma": opts.autoChroma = false; break;
+      case "--auto-chroma-max-swaps": opts.autoChromaMaxSwaps = Number.parseInt(take(), 10); break;
       case "--help":
       case "-h":
         printUsage();
@@ -253,6 +360,53 @@ function printUsage() {
     "                              auto-spawn codex --only-group=<phase> on `regen` actions (default: ON)",
     "  --auto-regen-max-per-phase <n>",
     "                              cap per-phase auto-regen attempts (default: 2)",
+    "  --auto-declean-frames / --no-auto-declean-frames",
+    "                              after the codex session exits, scrub leftover frame-guide pixels",
+    "                              (soft-matte halo + gray-rectangle leaks at seed-template positions)",
+    "                              from each chroma-keyed group strip BEFORE validate-group-bbox runs",
+    "                              (default: ON)",
+    "  --frame-gate / --no-frame-gate",
+    "                              after declean, run the DETERMINISTIC frame gate on every group strip",
+    "                              (MISSING/DUPLICATE/SCALE_OUTLIER/phase-motion, zero tokens). Advisory:",
+    "                              REPORTS blocking groups; sprite still ships (default: ON)",
+    "  --gate-auto-regen / --no-gate-auto-regen",
+    "                              let a blocking frame-gate group spawn a targeted codex --only-group regen",
+    "                              whose prompt NAMES the deterministic defect (default: OFF — operator-triggered)",
+    "  --gate-auto-regen-max-per-phase <n>",
+    "                              cap per-phase frame-gate auto-regen attempts (default: 2)",
+    "  --single-call-gen / --no-single-call-gen",
+    "                              EXPERIMENTAL: render all 12 frames in ONE image_gen call",
+    "                              (4-row × 3-col grid) for consistent style/direction/identity,",
+    "                              then slice the rows into the 4 group strips (default: OFF)",
+    "  --two-call-gen / --no-two-call-gen",
+    "                              EXPERIMENTAL (recommended over single-call): TWO image_gen calls",
+    "                              of 6 frames each (movement = idle+loco, action = combat+death),",
+    "                              512×512 cells = 2× single-call resolution + consistent (default: OFF)",
+    "  --rekey-from-raw / --no-rekey-from-raw",
+    "                              re-key each raw strip with the manifest chroma (conservative key +",
+    "                              adaptive despill) instead of the agent's edge-eating key (default: ON)",
+    "  --equalize-groups / --no-equalize-groups",
+    "                              after assembly, level every frame to one on-screen size via",
+    "                              `assets equalize-groups --per-cell` (deterministic, default: ON)",
+    "  --evaluator-agent <agent>   default agent for ALL eval calls (sheet-QC, animation-flow,",
+    "                              chroma re-check). One of: claude|codex|gemini|opencode|heuristic.",
+    "                              All backends are CLI-only (no HTTP API). Default: claude.",
+    "                              Falls back through claude → codex → gemini → heuristic if",
+    "                              the requested CLI is unavailable.",
+    "  --evaluator-model <model>   model alias for the chosen agent:",
+    "                                claude: opus|sonnet|haiku  (default: opus-4-7)",
+    "                                gemini: pro|flash|flash-lite  (default: 2.5-pro)",
+    "  --sheet-qc-agent <agent>    override --evaluator-agent for the sheet-QC call only",
+    "  --anim-flow-agent <agent>   override --evaluator-agent for the animation-flow call only",
+    "  --chroma-eval-agent <agent> override --evaluator-agent for the chroma re-check call only",
+    "  --claude-bin <path>         override claude binary (default: claude on PATH)",
+    "  --gemini-bin <path>         override gemini binary (default: gemini on PATH)",
+    "  --opencode-bin <path>       override opencode binary (default: opencode on PATH)",
+    "  --auto-chroma / --no-auto-chroma",
+    "                              after the reference image is generated, empirically check",
+    "                              whether the chosen chroma collides with body pixels. If unsafe,",
+    "                              swap to a safer profile and re-run the unit. (default: ON)",
+    "  --auto-chroma-max-swaps <n> cap chroma swap attempts per unit (default: 2)",
     "",
     "Sessions are fully sequential. The driver re-reads the progress ledger",
     "after each codex exit to decide success; codex stdout is logged but not",
@@ -361,18 +515,27 @@ function buildUnitQueue(allEntries, ledger, opts) {
 // `scope.onlyGroup` (optional) restricts the session to regenerating
 // ONE group strip of the sprite asset. The driver's QC loop uses this
 // when `eval-animation` flags a group with a `regen` recommendation:
-// Computes `.tmp/<YYYYMMDD>/<slug>/` using LOCAL time so the path
-// matches what `date +%Y%m%d` would produce in the codex shell. The
-// driver pre-computes this once per unit and passes it BOTH into the
-// codex prompt (so the shell doesn't recompute and risk crossing
-// midnight) AND into the QC hooks (so they know where the group strips
-// landed without having to scrape the agent's last-message). Returns
-// a REPO-RELATIVE path so the prompt embeds something portable.
+// Computes `.tmp/<YYYYMMDD_HHMMSS>/<slug>/` using LOCAL time so each
+// run gets its own scratch folder — multiple runs on the same day no
+// longer overwrite each other's strips. The path is pre-computed ONCE
+// per unit per run and passed BOTH into the codex prompt (so the shell
+// doesn't recompute and risk drifting onto a different second) AND
+// into the QC hooks (so they know where the group strips landed
+// without scraping the agent's last-message). Returns a REPO-RELATIVE
+// path so the prompt embeds something portable.
+//
+// Pre-2026-05-27 format was `.tmp/<YYYYMMDD>/<slug>/` (date only) —
+// changed to `<YYYYMMDD_HHMMSS>` after multiple same-day runs on the
+// same unit clobbered prior strips, leaving only one trace (the
+// `-failed-boundary-attempt1.png` siblings) of the prior render.
 export function computeUnitWorkDir(slug, when = new Date()) {
   const yyyy = when.getFullYear();
   const mm = String(when.getMonth() + 1).padStart(2, "0");
   const dd = String(when.getDate()).padStart(2, "0");
-  return path.posix.join(".tmp", `${yyyy}${mm}${dd}`, slug);
+  const HH = String(when.getHours()).padStart(2, "0");
+  const MM = String(when.getMinutes()).padStart(2, "0");
+  const SS = String(when.getSeconds()).padStart(2, "0");
+  return path.posix.join(".tmp", `${yyyy}${mm}${dd}_${HH}${MM}${SS}`, slug);
 }
 
 // `assets:regen-group <id> --group=<name> --apply` invokes the driver
@@ -380,17 +543,30 @@ export function computeUnitWorkDir(slug, when = new Date()) {
 // 3-pose strip instead of the whole sprite.
 function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
   const unitWorkDirRel = opts.unitWorkDirRel ?? computeUnitWorkDir(unit.slug);
+  const chromaOverride = opts.chromaOverride ?? null;
+  const twoCallGen = Boolean(opts.twoCallGen);
+  const singleCallGen = Boolean(opts.singleCallGen) && !twoCallGen;
+  const chromaForSeedTemplate = chromaOverride ?? "<from prompt.txt>";
   const idLines = unit.pending
     .map((p) => `  - unit:${unit.slug}:${p.role}   (role: ${p.role})`)
     .join("\n");
 
   const slugDash = unit.slug.replaceAll("_", "-");
   const GROUP_INDEX = { idle: 1, locomotion: 2, combat: 3, death: 4 };
+  const gateFindings = Array.isArray(scope.gateFindings) ? scope.gateFindings.filter((s) => typeof s === "string" && s) : [];
   const scopeBlock = scope.onlyGroup
     ? [
       "<scope>",
       `REGEN-ONLY MODE: this session must regenerate ONLY group ${GROUP_INDEX[scope.onlyGroup]} ("${scope.onlyGroup}") of the sprite for unit \`${unit.slug}\`.`,
       "",
+      ...(gateFindings.length > 0
+        ? [
+          "KNOWN DEFECTS in the current strip — detected DETERMINISTICALLY from the pixels (not opinion). Your redraw MUST fix EACH of these:",
+          ...gateFindings.map((reason) => `  • ${reason}`),
+          "Draw 3 DISTINCT poses that ADVANCE the motion: never copy one cell into another, never leave a cell blank or faint, keep all three at the SAME body scale, and follow the phase's motion arc (locomotion: stride → low gathered passing → mirror stride; combat: windup → furthest-reach contact → recover; death: progressive collapse, each frame lower/flatter than the last).",
+          "",
+        ]
+        : []),
       "Hard scope rules — DO NOT VIOLATE:",
       `  1. Skip every \`reference\` / \`portrait\` / \`icon\` step. The reference must already exist at the pack path; copy it to \`$UNIT_WORK/reference-alpha.png\` for local reads and proceed.`,
       `  2. For the sprite: do NOT regenerate the other 3 group strips. Only group ${GROUP_INDEX[scope.onlyGroup]} (\`${scope.onlyGroup}\`) needs a fresh \`image_gen\` call.`,
@@ -453,6 +629,37 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "         anchor that sprite/portrait/icon will all clone — noise here",
     "         propagates to every downstream asset.",
     "",
+    "         REFERENCE POSE CONTRACT (CRITICAL). This is the IDENTITY anchor,",
+    "         NOT an action frame. Render the character in a STANDING-ON-",
+    "         GROUND idle pose — full-body, weight settled, calmly alert.",
+    "         GROUNDED STANCE RULE (applies to EVERY creature type, including",
+    "         flyers): the character's lowest limb / talon / foot / paw touches",
+    "         an implicit ground line. NEVER mid-air. NEVER hovering. NEVER",
+    "         mid-flight. For winged creatures (phoenix, drake, wyvern, etc.):",
+    "         wings folded behind the body OR half-spread but RELAXED at the",
+    "         sides — NOT flared into a combat sweep, NOT lifted overhead for",
+    "         takeoff, NOT actively flapping. The bird PERCHES on the ground",
+    "         like a hawk at rest. Talons / claws / feet PLANTED. If the",
+    "         subject's `pose_idle` text says `hovering` or `mid-flight` or",
+    "         `wings spread`, OVERRIDE it with the grounded stance — that",
+    "         text is for the sprite's idle animation, not for the identity",
+    "         anchor (the reference must show the character at the most",
+    "         neutral possible stance the engine can later animate FROM).",
+    "         IGNORE every `pose_attack_*`, `pose_hit`, `pose_death`, and any",
+    "         other action-pose key in the subject block — those describe",
+    "         the SPRITE animation phases, NOT this reference. Specifically:",
+    "         NO mid-strike pose, NO mid-leap, NO wings fully flared into",
+    "         combat sweep, NO talons forward, NO body torquing, NO open-",
+    "         mouth strike, NO falling/collapsing pose. Weight balanced (both",
+    "         feet for bipeds, all four limbs for quadrupeds, talons/feet on",
+    "         the ground with wings relaxed for flyers). Primary striking",
+    "         element (weapon / fangs / claws / beak) held in its idle",
+    "         position, NOT extended. A dynamic action pose here biases every",
+    "         subsequent sprite-group render — the AI inherits the reference's",
+    "         pose energy and over-dramatizes the idle / breath-cycle frames",
+    "         the engine alternates most often. Calm, neutral, GROUNDED; the",
+    "         sprite will supply the action.",
+    "",
     "         COLOR GUARD (CRITICAL). The chroma color named in the chroma-",
     "         key suffix below is BACKGROUND-ONLY. NEVER paint it onto the",
     "         character — not as ember veins, not as cracks, not as eye",
@@ -476,15 +683,96 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "",
     "  2. `sprite` (if pending) — v2 4-group / 3-poses-per-call flow.",
     "     - `assets:seed-template -- --reference=$UNIT_WORK/reference-alpha.png",
-    "        --type=<...> --chroma=<from prompt.txt> --cells=3",
+    `        --type=<...> --chroma=${chromaForSeedTemplate} --cells=3`,
     `        --out-dir=$UNIT_WORK/sprite\` (1086×724 template, 3 cells).`,
-    "     - FOUR single-shot `image_gen` calls — one per phase, 3 poses each:",
-    "         group 1: idle      (cells 0–2 — idleA / idleB / neutral anchor)",
-    "         group 2: locomotion(cells 3–5 — strideA / passing / strideB)",
-    "         group 3: combat    (cells 6–8 — windup / contact / recover)",
-    "         group 4: death     (cells 9–11 — hit recoil / falling / lying)",
-    "       Each call loads `seeded-template.png` + `reference-alpha.png` as",
-    "       references. Output: `$UNIT_WORK/sprite/group-N-<phase>-raw.png`.",
+    ...(chromaOverride
+      ? [
+          "",
+          `   NOTE (chroma override active): the driver has resolved this unit's chroma`,
+          `   to \`${chromaOverride}\` (sidecar at \`$UNIT_WORK/chroma.json\`). Use this`,
+          `   value verbatim — IGNORE the \`Chroma profile:\` line in prompt.txt for`,
+          `   the seed-template AND the image_gen background suffix.`,
+        ]
+      : []),
+    ...(twoCallGen
+      ? [
+        "     - TWO-CALL MODE: render the 12 frames in TWO image_gen calls of",
+        "       6 frames each (higher per-pose resolution than single-call,",
+        "       still one shared look per call). image_gen ONLY outputs",
+        "       1024×1024, 1024×1536, 1536×1024 — use **1536×1024** (a 2-row ×",
+        "       3-col grid = 512×512 cells). Build the 6-cell template (stack",
+        "       the 3-cell seeded template 2× and resize):",
+        "         magick $UNIT_WORK/sprite/seeded-template.png \\",
+        "           $UNIT_WORK/sprite/seeded-template.png -append \\",
+        "           -resize 1536x1024\\! $UNIT_WORK/sprite/seeded-template-6.png",
+        "       CALL A (MOVEMENT): ONE image_gen at OUTPUT SIZE 1536×1024,",
+        "       loading `seeded-template-6.png` + `reference-alpha.png`:",
+        "         row 1 = idle:       idleA / idleB / neutral anchor",
+        "         row 2 = locomotion: strideA / passing / strideB",
+        "       Save raw → `$UNIT_WORK/sprite/movement-raw.png`.",
+        "       CALL B (ACTION): a SECOND image_gen at 1536×1024, loading",
+        "       `seeded-template-6.png` + `reference-alpha.png` AND ALSO",
+        "       `movement-raw.png` (so the wolf MATCHES what Call A drew —",
+        "       same fur, same accessories, same FACING):",
+        "         row 1 = combat:     windup / contact / recover",
+        "         row 2 = death:      hit recoil / falling / lying",
+        "       Save raw → `$UNIT_WORK/sprite/action-raw.png`.",
+        "       SAME wolf, SAME facing, SAME style across BOTH calls. Apply the",
+        "       IMAGE_GEN PROMPT APPEND rules below to every cell. Save ONLY",
+        "       movement-raw.png + action-raw.png — DO NOT chroma-key, DO NOT",
+        "       slice (the driver does both).",
+      ]
+      : singleCallGen
+      ? [
+        "     - SINGLE-CALL MODE: render ALL 12 frames in ONE image_gen call",
+        "       (this REPLACES the 4 per-group calls). CRITICAL: image_gen ONLY",
+        "       outputs these sizes — 1024×1024, 1024×1536 (portrait), 1536×1024",
+        "       (landscape). Use **1536×1024** (a wide quadruped fits a 4-row ×",
+        "       3-col landscape grid). Build the 12-cell template at that EXACT",
+        "       size — stack the 3-cell seeded template 4× and resize:",
+        "         magick $UNIT_WORK/sprite/seeded-template.png \\",
+        "           $UNIT_WORK/sprite/seeded-template.png \\",
+        "           $UNIT_WORK/sprite/seeded-template.png \\",
+        "           $UNIT_WORK/sprite/seeded-template.png -append \\",
+        "           -resize 1536x1024\\! $UNIT_WORK/sprite/seeded-template-12.png",
+        "       Then ONE image_gen call at OUTPUT SIZE 1536×1024, loading",
+        "       `seeded-template-12.png` + `reference-alpha.png`, painting all",
+        "       12 poses into the grid:",
+        "         row 1 (top) = idle:       idleA / idleB / neutral anchor",
+        "         row 2       = locomotion: strideA / passing / strideB",
+        "         row 3       = combat:     windup / contact / recover",
+        "         row 4 (bot) = death:      hit recoil / falling / lying",
+        "       Because it is ONE generation, style, direction, colouring and",
+        "       accessories STAY IDENTICAL across all 12 frames — that is the",
+        "       whole point of this mode. ALL 12 FRAMES MUST FACE THE SAME",
+        "       DIRECTION. Apply the IMAGE_GEN PROMPT APPEND rules below to",
+        "       EVERY one of the 12 cells (each row is the same 3-cell layout",
+        "       — keep each character inside its own cell box, never crossing",
+        "       into a neighbour cell horizontally OR vertically). Save the",
+        "       raw result to `$UNIT_WORK/sprite/all12-raw.png` — that is the",
+        "       ONLY artifact you produce. DO NOT chroma-key and DO NOT slice",
+        "       it; the driver slices all12-raw.png into the 4 group strips",
+        "       and re-keys them.",
+      ]
+      : [
+        "     - FOUR single-shot `image_gen` calls — one per phase, 3 poses each:",
+        "         group 1: idle      (cells 0–2 — idleA / idleB / neutral anchor)",
+        "         group 2: locomotion(cells 3–5 — strideA / passing / strideB)",
+        "         group 3: combat    (cells 6–8 — windup / contact / recover)",
+        "         group 4: death     (cells 9–11 — hit recoil / falling / lying)",
+        "       Each call loads `seeded-template.png` + `reference-alpha.png`.",
+        "       GENERATE THE GROUPS STRICTLY IN ORDER 1 → 2 → 3 → 4. For groups",
+        "       2, 3 and 4, ALSO attach as references the already-rendered",
+        "       `$UNIT_WORK/sprite/group-1-idle-raw.png` (the cleanest finished",
+        "       view of the creature) AND the immediately-preceding group's",
+        "       `$UNIT_WORK/sprite/group-<N-1>-<phase>-raw.png`, and match THEIR",
+        "       rendered fur, colouring, accessories (collar/pendant) and brush",
+        "       style EXACTLY — not only the original reference. Chaining each",
+        "       group to what was ALREADY DRAWN is what stops style / accessory",
+        "       drift across the 4 separate calls (the reference alone is not",
+        "       enough — the model re-interprets it per call). Output:",
+        "       `$UNIT_WORK/sprite/group-N-<phase>-raw.png`.",
+      ]),
     "       NO K=2. Single-shot per group. **DO NOT regenerate** a group",
     "       just because the post-chroma-key validator flagged size",
     "       variance — the post-assembly sheet-QC (external to this session)",
@@ -497,6 +785,58 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "       IMAGE_GEN PROMPT APPEND (attach to EACH of the 4 group prompts,",
     "       after the per-cell `ai_pose_directive` block, BEFORE the chroma-key",
     "       suffix):",
+    "",
+    "         IDENTITY LOCK (CROSS-GROUP — READ FIRST). `reference-alpha.png`",
+    "         is the ONE canonical creature. This is ONE of FOUR separate",
+    "         image_gen calls for the SAME unit; ALL 12 frames across all 4",
+    "         calls must read as the EXACT SAME individual, not four different",
+    "         interpretations of it. In EVERY pose reproduce the reference's:",
+    "           • EXACT FACING — EVERY single frame faces the SAME direction",
+    "             as `reference-alpha.png`. NEVER mirror, flip, or reverse a",
+    "             frame. If the reference's head points RIGHT, all 12 frames",
+    "             have the head pointing RIGHT (a walk/run/lunge moves the",
+    "             LEGS, not the facing). Mixed left/right facing across frames",
+    "             is the #1 thing that breaks the animation — do NOT do it.",
+    "           • EXACT ACCESSORIES — every collar, strap, harness, buckle,",
+    "             charm/pendant, armor piece. Same shape, same metal/colour,",
+    "             same placement. Do NOT add, drop, resize, restyle, or move",
+    "             any accessory between frames or groups. If the reference",
+    "             wears a collar with a hanging pendant, EVERY frame wears",
+    "             that SAME collar + pendant — present and visible unless the",
+    "             pose physically occludes it.",
+    "           • EXACT COLOURING + MARKINGS — base coat colour, fur pattern,",
+    "             ember/glow accents (same hue + placement), eye colour.",
+    "           • EXACT PROPORTIONS — head size, muzzle length, ear shape,",
+    "             leg / torso / tail ratios, body mass.",
+    "           • EXACT RENDERING STYLE — same brushwork, detail density,",
+    "             light direction, edge finish as the reference. Do NOT drift",
+    "             to a cleaner, rougher, flatter, or more painterly style in",
+    "             any group; match the reference's finish in all 4 calls.",
+    "         Before finalizing a call, mentally diff it against",
+    "         `reference-alpha.png`: if a viewer could tell these frames came",
+    "         from a different generation than the other groups, they DRIFTED",
+    "         — redraw to match the reference.",
+    "",
+    "         POSE DISCIPLINE (the reference is a low PROWL — match its",
+    "         IDENTITY, NOT its crouch, for every phase):",
+    "           • IDLE = a NEUTRAL STANDING pose — all four legs planted",
+    "             straight under an even-weighted body, head level/up, alert.",
+    "             Do NOT draw idle as a crouch, stalk, or prowl. The 3 idle",
+    "             frames differ only by a faint breathing rise/settle.",
+    "           • LOCOMOTION = a GROUNDED trot, near-zero vertical bounce.",
+    "             The passing (middle) frame keeps all paws skimming the",
+    "             ground, legs gathered low — it is NOT a leap and NOTHING is",
+    "             airborne. Stride A / stride B are opposite diagonal reaches.",
+    "           • COMBAT contact = a forward bite-LUNGE that stays LOW and",
+    "             level (body stretched horizontally, jaws thrust ahead). Do",
+    "             NOT rear up or leap HIGH into the air — a wolf strikes",
+    "             forward, not upward. Windup loads weight back; recover",
+    "             settles to stance.",
+    "           • DEATH = a progressive collapse: recoil/flinch → buckle &",
+    "             fall → lie flat on the side. The final lying frame is WIDER",
+    "             and LOWER to the ground than every other frame.",
+    "         Keep every pose's PAWS on a common ground line so the assembled",
+    "         animation does not bob or 'jump' vertically between frames.",
     "",
     "         FILL THE INNER POSE-TARGET BOX. The seeded template is a",
     "         SOLID CHROMA strip 1086×362 in size, with 3 reference",
@@ -516,6 +856,19 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "             fill the inner pose-target frame, not the outer frame.",
     "         Use any palette color EXCEPT the chroma color and the frame",
     "         tint (both will be keyed out).",
+    "",
+    "         FRAME-GUIDE CONTRACT (READ TWICE). The two green/teal rectangle",
+    "         outlines per cell are LAYOUT GUIDES ONLY — not part of the",
+    "         character. DO NOT trace, paint over, or re-render them in any",
+    "         color. NEVER render gray, white, black, charcoal, or any other",
+    "         neutral border at the frame positions. Re-rendering them in a",
+    "         non-chroma color creates a PERMANENT gray rectangle around every",
+    "         cell that destroys the assembled animation (gray ≠ chroma, so",
+    "         the chroma-key post-process cannot remove it). The chroma-key",
+    "         step removes the original green frames automatically — leave",
+    "         them green, or omit them entirely. If you find yourself drawing",
+    "         a rectangular outline anywhere except the character's own armor",
+    "         or weapon edges, STOP.",
     "",
     "         THE HARD CONSTRAINT: paint 3 distinct characters at the 3",
     "         reference-creature positions. Do NOT let one character's",
@@ -537,17 +890,29 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "         widest pose-extent (tail tip → nose, blade tip → back foot)",
     "         must stay within 181 px of their cell center.",
     "",
-    "         POSE-SIZE CONSISTENCY (intra-group). All 3 poses in this",
-    "         group should sit close to the inner pose-target frame in",
-    "         vertical extent. The post-chroma-key check",
-    "         `assets:validate-group-bbox` measures the spread and may",
-    "         emit an `[ADVISORY]` line if cells deviate by more than",
-    "         ±15 % from the group median — **this does NOT require",
-    "         regeneration**. The post-assembly sheet-QC (external to",
-    "         this session) rescales outlier cells via `target_fill`",
-    "         overrides and re-assembles with `--responsive-cell`. So",
-    "         AIM for consistent vertical extent, but don't chase",
-    "         perfection: the next layer can absorb a ±30 % spread.",
+    "         POSE-SIZE CONSISTENCY (intra-group) — HARD REQUIREMENT. The",
+    "         3 poses in this group are the SAME creature mid-animation; a",
+    "         viewer MUST read all 3 as one identical size. Keep the whole",
+    "         SILHOUETTE ENVELOPE constant across the 3 frames: same",
+    "         shoulder/back height, same body bulk, same head height and",
+    "         neck angle, same overall footprint — vary ONLY the element",
+    "         the animation actually moves (idle: a subtle breath / weight-",
+    "         shift, NOT a raised head, lifted chest, or reared stance in",
+    "         one frame; walk: the legs; attack: the striking limb's arc;",
+    "         death: the progressive collapse). Do NOT draw any one frame",
+    "         taller, puffier, head-raised, or more imposing than its",
+    "         siblings.",
+    "         WHY THIS IS ON YOU, NOT A LATER STEP: the assembler equalizes",
+    "         torso MASS, but it CANNOT undo a pose that stands taller or",
+    "         rears up — extra height/bulk that comes from POSE (not scale)",
+    "         permanently reads as a bigger creature on the finished sheet.",
+    "         There is no later size-fix for it. (Cross-PHASE height",
+    "         differences ARE expected and fine — a lying death frame is",
+    "         shorter than a standing idle; this rule governs only the 3",
+    "         frames WITHIN this one phase.) `assets:validate-group-bbox`",
+    "         emits an `[ADVISORY]` when frames deviate > ±15 % from the",
+    "         group median in vertical extent — treat a flagged frame as a",
+    "         REDRAW of that pose, not a 'the next layer will rescale it'.",
     "",
     "         COLOR GUARD. The chroma color is the BACKGROUND, never a",
     "         character color. The character body, fur, scales, hide, armor,",
@@ -560,6 +925,11 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "         chroma-key step. (For warm-palette units: ember accents use",
     "         ember-orange #F25C29 or pyre-red #B82800, NEVER the chroma",
     "         color. Highlights use ash-white #E8E0D5 or gold #D9A441.)",
+    "         Pure neutral grays / whites at the cell-frame positions are",
+    "         FORBIDDEN — those are the frame-guide tracks; see the FRAME-",
+    "         GUIDE CONTRACT above. Any neutral pixel at the 4-px-thick band",
+    "         around (innerX, innerY) + (innerW, innerH) per cell becomes a",
+    "         permanent boundary box on the assembled animation.",
     "",
     "         NOISE GUARD. NO scattered white specks, NO isolated bright",
     "         pixels in the fur / skin / armor. Highlights stay as soft",
@@ -582,7 +952,14 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "         from prompt.txt VERBATIM as the per-cell intent and HONOR the",
     "         differences. If the 3 idle cells look the same at thumbnail",
     "         size, the sheet is broken — re-render with sharper per-cell",
-    "         differentiation.",
+    "         differentiation. BUT those differences are SUBTLE motion",
+    "         details: the 3 idle frames must still share ONE silhouette",
+    "         envelope — same standing height, same body bulk, same head",
+    "         height. Differentiate by weight-shift / limb position / head-",
+    "         TURN, NEVER by making a frame taller or head-RAISED. (Most",
+    "         common failure: the cell-2 'neutral anchor' drawn alert or",
+    "         rearing so it reads BIGGER than idle-A and idle-B — keep its",
+    "         standing height equal to the other two.)",
     "     - Per group, post-process — SINGLE chroma-key step (no flatten):",
     "         python remove_chroma_key.py --input group-N-<phase>-raw.png \\",
     "           --key-color $CHROMA --out group-N-<phase>.png \\",
@@ -612,11 +989,21 @@ function buildPerUnitPrompt(unit, scope = {}, opts = {}) {
     "       Exit 0 = no fatal issues (any `[ADVISORY]` lines are OK to",
     "       proceed past — sheet-QC handles them). Exit 1 = the validator",
     "       printed one or more `[FAIL] REGEN group <N>: …` lines for",
-    "       EMPTY or BOUNDARY-touch failures; regenerate ONLY the named",
-    "       groups (one image_gen call each) and re-run validation.",
-    "       Repeat until exit 0. **Cap: 2 regen attempts per group total**",
-    "       — if a group still fails on attempt 3, leave it and proceed",
-    "       to assemble; the operator will inspect manually.",
+    "       EMPTY / BOUNDARY-touch / FRAME-LEAK failures; regenerate ONLY",
+    "       the named groups (one image_gen call each) and re-run",
+    "       validation. Repeat until exit 0. **Cap: 2 regen attempts per",
+    "       group total** — if a group still fails on attempt 3, leave it",
+    "       and proceed to assemble; the operator will inspect manually.",
+    "",
+    "       FRAME-LEAK failures specifically: if the validator reports",
+    "       `frame guides leaked through chroma-key` on a group, try the",
+    "       declean step FIRST before regenerating — it scrubs the gray",
+    "       rectangles deterministically without a fresh image_gen call:",
+    "         node scripts/declean-frame-leak.mjs \\",
+    "           --in=$UNIT_WORK/sprite/group-N-<phase>.png \\",
+    "           --in-place --cells=3",
+    "       Then re-run the validator. Only if declean fails to recover",
+    "       the strip should you regen.",
     "     - Single assemble call (reads `${ID}:hiq` from manifest, emits BOTH",
     "       hi-Q master + runtime downscale + animset):",
     "",
@@ -766,12 +1153,12 @@ function classifyJsonlLine(line) {
   }
 }
 
-async function runOneUnit({ unit, opts, runDir, scope = {}, unitWorkDirRel }) {
+async function runOneUnit({ unit, opts, runDir, scope = {}, unitWorkDirRel, chromaOverride = null }) {
   const slugSafe = unit.slug.replace(/[^a-zA-Z0-9_-]/g, "_");
   const unitDir = path.join(runDir, slugSafe);
   await fs.mkdir(unitDir, { recursive: true });
 
-  const promptText = buildPerUnitPrompt(unit, scope, { unitWorkDirRel });
+  const promptText = buildPerUnitPrompt(unit, scope, { unitWorkDirRel, chromaOverride, singleCallGen: opts.singleCallGen, twoCallGen: opts.twoCallGen });
   const promptPath = path.join(unitDir, "prompt.txt");
   await fs.writeFile(promptPath, promptText);
 
@@ -1125,8 +1512,8 @@ function buildDecisionPrompt(diagnostic) {
 async function runQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
   const slugSafe = unit.slug.replace(/[^a-zA-Z0-9_-]/g, "_");
   // Source-of-truth for the group strips is the codex session's
-  // $UNIT_WORK (= .tmp/<YYYYMMDD>/<slug>/) — pre-computed by the
-  // driver, NOT the codex-driver scratch run-dir (which only holds
+  // $UNIT_WORK (= .tmp/<YYYYMMDD_HHMMSS>/<slug>/) — pre-computed by
+  // the driver, NOT the codex-driver scratch run-dir (which only holds
   // session.jsonl + the per-unit prompt). The runDir copy is kept for
   // a debug-bundle fallback when the unit-work path isn't readable.
   const unitDir = unitWorkDirAbs ?? path.join(runDir, slugSafe);
@@ -1250,6 +1637,404 @@ function runAssetsCli(args, { encoding = "utf8" } = {}) {
   };
 }
 
+// Auto-chroma swap helper (2026-05-28). After a codex session
+// produces a unit's reference image, scan the chroma-keyed result for
+// pixels that fall inside the chroma-key fuzz radius. If the current
+// chroma is unsafe AND a strictly safer profile exists AND the swap
+// budget isn't exhausted, write a new sidecar + reset the unit's
+// ledger entries so the next session re-runs with the new chroma.
+//
+// Returns:
+//   { swapped: true,  newChroma, swapCount, reason }  → caller should re-run codex
+//   { swapped: false, reason }                         → accept current reference
+async function runChromaAutoSwap({ unit, unitWorkDirAbs, manifest, opts }) {
+  if (!opts.autoChroma) {
+    return { swapped: false, reason: "auto-chroma disabled" };
+  }
+  // Prefer the RAW (pre-key) reference for the collision measurement.
+  // Over-extraction casualties (teal/azure fur within the green fuzz —
+  // the "transparent head") are still present in the raw image; the
+  // post-key reference-alpha.png has ALREADY erased them, so measuring
+  // it always reports "safe" and never swaps (the bug this fixes). Fall
+  // back to the keyed alpha image only when the raw is unavailable.
+  const refAlphaPath = path.join(unitWorkDirAbs, "reference-alpha.png");
+  const rawRefPath = path.join(unitWorkDirAbs, "reference", "raw.png");
+  let measurePath = null;
+  let rawMode = false;
+  try {
+    await fs.access(rawRefPath);
+    measurePath = rawRefPath;
+    rawMode = true;
+  } catch {
+    try {
+      await fs.access(refAlphaPath);
+      measurePath = refAlphaPath;
+    } catch {
+      return { swapped: false, reason: "no reference image present (skipped)" };
+    }
+  }
+  // Resolve current chroma: sidecar > asset._chroma > pack._defaults._chroma > "green"
+  const currentSidecar = await readChromaSidecar(unitWorkDirAbs);
+  const currentSwapCount = currentSidecar?.swap_count ?? 0;
+  const triedChromas = Array.isArray(currentSidecar?.tried) ? currentSidecar.tried.slice() : [];
+  const allEntries = flattenManifest(manifest);
+  const refAsset = allEntries.find((e) => e.id === `unit:${unit.slug}:reference`);
+  let currentChroma = currentSidecar?.chosen ?? refAsset?._chroma ?? null;
+  if (!currentChroma) {
+    const packDefaults = (manifest?.packs ?? []).find((p) => p.packId === unit.pack)?._defaults;
+    currentChroma = packDefaults?._chroma ?? "green";
+  }
+  // In RAW mode "body" is defined by excluding the solid fill, so the
+  // recheck needs the current chroma's hex as the background color.
+  const backgroundHex = rawMode ? (CHROMA_DEFAULT_PROFILES[currentChroma]?.chroma ?? null) : null;
+  let recheck;
+  try {
+    recheck = empiricalRecheck({
+      alphaPng: measurePath,
+      profiles: CHROMA_DEFAULT_PROFILES,
+      currentChroma,
+      backgroundHex,
+      // Disable the relative-improvement gate (2026-05-31). It compared an
+      // ALTERNATIVE chroma's collision on an image generated with the
+      // CURRENT chroma — but the dominant signal there is CHROMA BLEED (the
+      // AI rim-lighting the subject in the background colour), which exists
+      // only for the current colour. So an alternative always measured ~0 px
+      // → the gate always "found" a safer option → the swap loop ping-ponged
+      // green→magenta→green, burning a full codex regen per hop and often
+      // landing back on the original colliding colour. The sub-2% "transparent
+      // head" over-extraction the relative gate chased is now repaired
+      // deterministically by the assembler's interior-hole fill, so only the
+      // ABSOLUTE gate (>2% of the body genuinely erased) still drives a swap.
+      relImprovementFactor: 0,
+    });
+  } catch (e) {
+    return { swapped: false, reason: `recheck crashed: ${e.message}` };
+  }
+  if (recheck.safe) {
+    return { swapped: false, reason: recheck.reason };
+  }
+  if (!recheck.suggested) {
+    return { swapped: false, reason: recheck.reason };
+  }
+  if (currentSwapCount >= opts.autoChromaMaxSwaps) {
+    if (!opts.quiet) {
+      process.stderr.write(`[chroma] ${unit.slug}: swap budget exhausted (${currentSwapCount}/${opts.autoChromaMaxSwaps}); accepting best-of-${currentSwapCount + 1}\n`);
+    }
+    return { swapped: false, reason: `swap budget exhausted (${currentSwapCount}/${opts.autoChromaMaxSwaps})` };
+  }
+  // Oscillation guard (2026-05-31): never swap to a chroma already tried for
+  // this unit. Each swap regenerates the reference and the empirical recheck
+  // measures that fresh (bled) image, so re-trying an abandoned colour just
+  // restarts the bounce. If the only suggestion is one we've tried, keep the
+  // current chroma — the assembler's hole-fill repairs residual casualties.
+  if (recheck.suggested && triedChromas.includes(recheck.suggested)) {
+    if (!opts.quiet) {
+      process.stdout.write(`[chroma] ${unit.slug}: oscillation guard — suggested ${recheck.suggested} already tried (${triedChromas.join(", ") || "—"}); keeping ${currentChroma} (residual casualties repaired by assemble hole-fill)\n`);
+    }
+    return { swapped: false, reason: `oscillation guard: suggested ${recheck.suggested} already tried; keeping ${currentChroma}` };
+  }
+  // SWAP. Write new sidecar, reset ledger entries for this unit's
+  // visuals so the next session redoes them with the new chroma.
+  const newSwapCount = currentSwapCount + 1;
+  const nextTried = triedChromas.includes(currentChroma) ? triedChromas.slice() : [...triedChromas, currentChroma];
+  if (!nextTried.includes(recheck.suggested)) nextTried.push(recheck.suggested);
+  await writeChromaSidecar(unitWorkDirAbs, {
+    chosen: recheck.suggested,
+    reason: `auto-swap from ${currentChroma}: ${recheck.reason}`,
+    swap_count: newSwapCount,
+    candidate_scores: recheck.scoreboard,
+    tried: nextTried,
+  });
+  // Reset the unit's visual ledger entries so they're re-processed.
+  // Use the assets:reset subcommand for safety (it understands the
+  // ledger schema invariants). Reset only the roles the next session
+  // will need: reference + sprite + portrait + icon. Animset is
+  // auto-done by assets:assemble so it'll regenerate naturally.
+  const resetRoles = ["reference", "sprite", "sprite:hiq", "portrait", "icon", "animset"];
+  for (const role of resetRoles) {
+    const id = `unit:${unit.slug}:${role}`;
+    runAssetsCli(["reset", id]);
+  }
+  if (!opts.quiet) {
+    process.stdout.write(`[chroma] ${unit.slug}: swap ${currentChroma} → ${recheck.suggested} (swap_count=${newSwapCount}) — ${recheck.reason}\n`);
+  }
+  return {
+    swapped: true,
+    newChroma: recheck.suggested,
+    swapCount: newSwapCount,
+    reason: recheck.reason,
+    scoreboard: recheck.scoreboard,
+  };
+}
+
+// Spawn declean-frame-leak.mjs once per group strip the codex session
+// left in $UNIT_WORK/sprite/. Idempotent — running on an already-clean
+// strip is a no-op. Reports per-strip results, never throws on a single
+// strip's failure (logs + continues). Returns a summary the caller can
+// stash in the QC outcome bundle.
+async function runDecleanForUnit({ unit, unitWorkDirAbs, opts }) {
+  const spriteDir = path.join(unitWorkDirAbs, "sprite");
+  const groupPhases = ["idle", "locomotion", "combat", "death"];
+  const summary = { ran: [], skipped: [], failed: [] };
+  for (let i = 0; i < groupPhases.length; i += 1) {
+    const phase = groupPhases[i];
+    const stripPath = path.join(spriteDir, `group-${i + 1}-${phase}.png`);
+    try {
+      await fs.access(stripPath);
+    } catch {
+      summary.skipped.push({ phase, reason: "missing", path: stripPath });
+      continue;
+    }
+    const startedAt = Date.now();
+    const r = spawnSync(
+      process.execPath,
+      [path.join(repoRoot, "scripts", "declean-frame-leak.mjs"),
+       `--in=${stripPath}`, "--in-place", "--cells=3", "--json"],
+      { encoding: "utf8" },
+    );
+    const duration = Date.now() - startedAt;
+    if (r.status !== 0) {
+      summary.failed.push({ phase, path: stripPath, stderr: tailOutput(r.stderr), durationMs: duration });
+      if (!opts.quiet) {
+        process.stderr.write(`[declean] ${unit.slug}/${phase}: failed (exit ${r.status}) — ${tailOutput(r.stderr)}\n`);
+      }
+      continue;
+    }
+    summary.ran.push({ phase, path: stripPath, durationMs: duration });
+  }
+  if (!opts.quiet && summary.ran.length > 0) {
+    process.stdout.write(`[declean] ${unit.slug}: cleaned ${summary.ran.length} group strip(s)\n`);
+  }
+  return summary;
+}
+
+// Derive the creature body-plan for the frame gate (quadruped | biped |
+// flyer). It only gates WHICH phase-motion checks run (a flyer has no leg
+// band, so leg-alternation is skipped). Reads an explicit manifest
+// `_body_plan` if present, else maps `_airborne` fliers, else defaults to
+// quadruped (the common creature case). Kept tolerant: a missing/odd value
+// falls back to quadruped rather than throwing.
+function resolveBodyPlan(asset) {
+  const explicit = asset?._body_plan;
+  if (typeof explicit === "string" && ["quadruped", "biped", "flyer"].includes(explicit)) {
+    return explicit;
+  }
+  if (asset?._airborne === true) return "flyer";
+  return "quadruped";
+}
+
+// Phase 3.6 hook: run the DETERMINISTIC frame gate on every group strip
+// AFTER declean and BEFORE per-group QC / assembly. Shells out to the
+// `assets gate-group` subcommand (which owns the magick/alpha plumbing and
+// is unit-tested) per phase, parses its JSON verdict, logs blocking groups,
+// and returns a summary. ZERO LLM tokens. Does NOT regenerate — that is
+// resolveFrameGateBlocks' job (only when --gate-auto-regen is on).
+async function runFrameGateForUnit({ unit, unitWorkDirAbs, opts }) {
+  const spriteDir = path.join(unitWorkDirAbs, "sprite");
+  const groupPhases = ["idle", "locomotion", "combat", "death"];
+  let bodyPlan = "quadruped";
+  try {
+    const { manifest } = await loadDriverManifest();
+    bodyPlan = resolveBodyPlan(findAssetInManifest(manifest, `unit:${unit.slug}:sprite`));
+  } catch { /* manifest unreadable — default quadruped */ }
+  const summary = { bodyPlan, groups: [], blockingPhases: [], skipped: [], failed: [] };
+  for (let i = 0; i < groupPhases.length; i += 1) {
+    const phase = groupPhases[i];
+    const stripPath = path.join(spriteDir, `group-${i + 1}-${phase}.png`);
+    try {
+      await fs.access(stripPath);
+    } catch {
+      summary.skipped.push({ phase, reason: "missing", path: stripPath });
+      continue;
+    }
+    // gate-group exits 1 when blocking (expected) and 0 when clean; in both
+    // cases it prints the JSON verdict to stdout. Only a magick/parse
+    // failure (no JSON) is a real error.
+    const r = spawnSync(
+      process.execPath,
+      [path.join(repoRoot, "scripts", "assets.mjs"), "gate-group", stripPath,
+       `--group=${phase}`, "--cells=3", `--body-plan=${bodyPlan}`, "--no-debug-bundle", "--json"],
+      { encoding: "utf8" },
+    );
+    let report = null;
+    try { report = JSON.parse(r.stdout); } catch { /* not JSON */ }
+    if (!report || typeof report.blocking !== "boolean") {
+      summary.failed.push({ phase, path: stripPath, stderr: tailOutput(r.stderr) });
+      if (!opts.quiet) process.stderr.write(`[frame-gate] ${unit.slug}/${phase}: gate could not run — ${tailOutput(r.stderr)}\n`);
+      continue;
+    }
+    const findings = Array.isArray(report.findings) ? report.findings : [];
+    summary.groups.push({ phase, blocking: report.blocking, findings });
+    if (report.blocking) {
+      summary.blockingPhases.push(phase);
+      if (!opts.quiet) {
+        const types = findings.filter((f) => f.type !== "FLIP").map((f) => f.type).join(", ");
+        process.stdout.write(`[frame-gate] ${unit.slug}:sprite ${phase}: BLOCKING (${types}) — deterministic, 0 tokens\n`);
+        for (const f of findings) {
+          process.stdout.write(`[frame-gate]   ${f.type === "FLIP" ? "↔" : "✗"} ${f.type} cells=[${(f.cells ?? []).join(",")}]: ${f.reason}\n`);
+        }
+      }
+    }
+  }
+  if (!opts.quiet && summary.blockingPhases.length === 0 && summary.groups.length > 0) {
+    process.stdout.write(`[frame-gate] ${unit.slug}: all ${summary.groups.length} group(s) pass the deterministic gate (0 tokens)\n`);
+  }
+  return summary;
+}
+
+// Act on a frame-gate verdict. Default (gateAutoRegen off): emit operator
+// guidance naming the groups that need a redraw — the sprite still ships
+// (advisory, like per-group QC). Opt-in (--gate-auto-regen): spawn a fresh
+// codex `--only-group=<phase>` session whose prompt NAMES the deterministic
+// defects (scope.gateFindings → buildPerUnitPrompt), re-gate, repeat up to
+// the per-phase cap. Returns the final (re-gated) summary.
+async function resolveFrameGateBlocks({ unit, runDir, opts, unitWorkDirAbs, gateResult }) {
+  if (!opts.gateAutoRegen) {
+    if (!opts.quiet && gateResult.blockingPhases.length > 0) {
+      process.stdout.write(
+        `[frame-gate] ${unit.slug}: ${gateResult.blockingPhases.length} group(s) need a redraw: ${gateResult.blockingPhases.join(", ")}. ` +
+        `Targeted rerun: npm run assets:codex-loop -- --unit ${unit.slug} --only-group=<phase>  (or pass --gate-auto-regen to auto-fix).\n`,
+      );
+    }
+    return gateResult;
+  }
+  const cap = opts.gateAutoRegenMaxPerPhase ?? 2;
+  const attempts = {};
+  let current = gateResult;
+  // Guard the outer loop with the attempt budget so a stubborn phase can't
+  // spin forever: total spawns ≤ cap × 4 phases.
+  while (current.blockingPhases.length > 0) {
+    const phase = current.blockingPhases[0];
+    const n = attempts[phase] ?? 0;
+    if (n >= cap) {
+      if (!opts.quiet) process.stderr.write(`[frame-gate] auto-regen SKIPPED for phase=${phase}: already attempted ${n}× (cap ${cap}). Operator must intervene.\n`);
+      current.blockingPhases = current.blockingPhases.filter((p) => p !== phase);
+      continue;
+    }
+    attempts[phase] = n + 1;
+    const findings = (current.groups.find((g) => g.phase === phase)?.findings ?? [])
+      .filter((f) => f.type !== "FLIP")
+      .map((f) => f.reason);
+    if (!opts.quiet) process.stdout.write(`[frame-gate] auto-regen for phase=${phase} (attempt ${n + 1}/${cap}) — targeted codex --only-group=${phase} naming ${findings.length} defect(s) …\n`);
+    await runOneUnit({
+      unit, opts: { ...opts, skipQc: true, skipSheetQc: true, frameGate: false },
+      runDir, scope: { onlyGroup: phase, gateFindings: findings },
+      unitWorkDirRel: path.relative(repoRoot, unitWorkDirAbs),
+    });
+    current = await runFrameGateForUnit({ unit, unitWorkDirAbs, opts });
+  }
+  return current;
+}
+
+// Phase 3.3 hook (single-call mode): the agent renders all 12 frames in ONE
+// image (`all12-raw.png`, a 4-row × 3-col grid). Slice it into the 4 group
+// raw strips the rest of the pipeline expects — row 1 = idle … row 4 = death.
+// Deterministic (driver-side, regardless of the model's exact output size).
+// Slice srcPath into destPaths.length equal-height rows (explicit per-row
+// crops — the `+adjoin 100%x25%` tiling only writes the first tile).
+function sliceImageRows(srcPath, destPaths) {
+  const idr = spawnSync("magick", ["identify", "-format", "%w %h", srcPath], { encoding: "utf8" });
+  if (idr.status !== 0) return { ok: false, reason: `identify: ${tailOutput(idr.stderr)}` };
+  const [w, h] = (idr.stdout ?? "").trim().split(/\s+/).map((n) => Number.parseInt(n, 10));
+  if (!(w > 0) || !(h > 0)) return { ok: false, reason: `bad dims: ${idr.stdout}` };
+  const rowH = Math.floor(h / destPaths.length);
+  for (let i = 0; i < destPaths.length; i += 1) {
+    const r = spawnSync("magick", [srcPath, "-crop", `${w}x${rowH}+0+${i * rowH}`, "+repage", destPaths[i]], { encoding: "utf8" });
+    if (r.status !== 0) return { ok: false, reason: `row ${i}: ${tailOutput(r.stderr)}` };
+  }
+  return { ok: true, w, h };
+}
+
+async function runSliceForUnit({ unit, unitWorkDirAbs, opts }) {
+  const spriteDir = path.join(unitWorkDirAbs, "sprite");
+  const g = (i, ph) => path.join(spriteDir, `group-${i}-${ph}-raw.png`);
+  const exists = async (p) => { try { await fs.access(p); return true; } catch { return false; } };
+  const movement = path.join(spriteDir, "movement-raw.png");
+  const action = path.join(spriteDir, "action-raw.png");
+  const all12 = path.join(spriteDir, "all12-raw.png");
+  // TWO-CALL: movement (idle, locomotion) + action (combat, death), 2 rows each.
+  if (await exists(movement) && await exists(action)) {
+    const a = sliceImageRows(movement, [g(1, "idle"), g(2, "locomotion")]);
+    if (!a.ok) { if (!opts.quiet) process.stderr.write(`[slice] ${unit.slug}/movement: ${a.reason}\n`); return { ran: false, reason: a.reason }; }
+    const b = sliceImageRows(action, [g(3, "combat"), g(4, "death")]);
+    if (!b.ok) { if (!opts.quiet) process.stderr.write(`[slice] ${unit.slug}/action: ${b.reason}\n`); return { ran: false, reason: b.reason }; }
+    if (!opts.quiet) process.stdout.write(`[slice] ${unit.slug}: split movement-raw.png + action-raw.png into 4 group raw strips (two-call)\n`);
+    return { ran: true, mode: "two-call" };
+  }
+  // SINGLE-CALL: all12-raw.png → 4 rows.
+  if (await exists(all12)) {
+    const r = sliceImageRows(all12, [g(1, "idle"), g(2, "locomotion"), g(3, "combat"), g(4, "death")]);
+    if (!r.ok) { if (!opts.quiet) process.stderr.write(`[slice] ${unit.slug}: ${r.reason}\n`); return { ran: false, reason: r.reason }; }
+    if (!opts.quiet) process.stdout.write(`[slice] ${unit.slug}: split all12-raw.png (${r.w}x${r.h}) into 4 group raw strips\n`);
+    return { ran: true, mode: "single-call" };
+  }
+  return { ran: false, reason: "no all12-raw.png / movement+action-raw.png" };
+}
+
+// Phase 3.4 hook: re-key each RAW group strip with the unit's manifest
+// chroma (conservative key + adaptive despill, scripts/lib/chroma-rekey.mjs),
+// OVERWRITING the agent's keyed strip. Runs BEFORE declean so the rest of the
+// pipeline (declean / gate / assemble) consumes the clean extraction. Fixes
+// the chewed-edges / see-through holes the agent's key left on dark fur.
+async function runRekeyForUnit({ unit, unitWorkDirAbs, opts }) {
+  const spriteDir = path.join(unitWorkDirAbs, "sprite");
+  const groupPhases = ["idle", "locomotion", "combat", "death"];
+  // Resolve the chroma the SAME way the rest of the pipeline does: sidecar
+  // `chosen` → asset._chroma → pack defaults (NOT the raw sidecar.chroma,
+  // which doesn't exist — the field is `chosen`).
+  let chroma = "green";
+  try {
+    const { manifest } = await loadDriverManifest();
+    const asset = findAssetInManifest(manifest, `unit:${unit.slug}:sprite`);
+    const resolved = await resolveChromaForAsset({ asset, manifest, unitWorkDirAbs });
+    if (resolved?.chroma) chroma = resolved.chroma;
+  } catch { /* default green */ }
+  const summary = { chroma, ran: [], skipped: [], failed: [] };
+  for (let i = 0; i < groupPhases.length; i += 1) {
+    const phase = groupPhases[i];
+    const raw = path.join(spriteDir, `group-${i + 1}-${phase}-raw.png`);
+    const keyed = path.join(spriteDir, `group-${i + 1}-${phase}.png`);
+    try { await fs.access(raw); } catch { summary.skipped.push({ phase, reason: "no-raw" }); continue; }
+    const r = rekeyStrip(raw, keyed, { chroma });
+    if (!r.ok) {
+      summary.failed.push({ phase, reason: r.reason ?? tailOutput(r.stderr) });
+      if (!opts.quiet) process.stderr.write(`[rekey] ${unit.slug}/${phase}: ${r.reason ?? tailOutput(r.stderr)}\n`);
+      continue;
+    }
+    summary.ran.push({ phase, keyHex: r.keyHex });
+  }
+  if (!opts.quiet && summary.ran.length > 0) {
+    process.stdout.write(`[rekey] ${unit.slug}: re-keyed ${summary.ran.length} raw strip(s) with ${chroma} (conservative key + adaptive despill)\n`);
+  }
+  return summary;
+}
+
+// Final hook: per-cell SIZE equalization on the assembled sheet. Spawns
+// `assets equalize-groups --per-cell --apply` (deterministic, one-shot) so
+// every frame reads at the same on-screen size. blend is body-plan aware (a
+// flyer weights torso more, since outstretched wings inflate the area term).
+async function runEqualizeForUnit({ unit, unitWorkDirAbs, opts }) {
+  const spriteDir = path.join(unitWorkDirAbs, "sprite");
+  const groupPhases = ["idle", "locomotion", "combat", "death"];
+  const groupsSpec = [];
+  for (let i = 0; i < groupPhases.length; i += 1) {
+    const p = path.join(spriteDir, `group-${i + 1}-${groupPhases[i]}.png`);
+    try { await fs.access(p); } catch { return { ran: false, reason: `missing strip ${groupPhases[i]}` }; }
+    groupsSpec.push(`${i + 1}=${p}`);
+  }
+  let bodyPlan = "quadruped";
+  try { const { manifest } = await loadDriverManifest(); bodyPlan = resolveBodyPlan(findAssetInManifest(manifest, `unit:${unit.slug}:sprite`)); } catch { /* default */ }
+  const blend = bodyPlan === "flyer" ? "0.25" : "0.5";
+  const args = ["equalize-groups", `unit:${unit.slug}:sprite`, `--blend=${blend}`, "--per-cell", "--reset", "--apply", `--groups=${groupsSpec.join(",")}`, "--responsive-cell"];
+  const r = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "assets.mjs"), ...args], { encoding: "utf8" });
+  if (r.status !== 0) {
+    if (!opts.quiet) process.stderr.write(`[equalize] ${unit.slug}: failed — ${tailOutput(r.stderr)}\n`);
+    return { ran: false, reason: tailOutput(r.stderr) };
+  }
+  if (!opts.quiet) process.stdout.write(`[equalize] ${unit.slug}: leveled per-frame size (blend=${blend}, body-plan=${bodyPlan})\n`);
+  return { ran: true, bodyPlan, blend };
+}
+
 // Read the manifest in the same way assets.mjs does (honoring
 // ASSETS_MANIFEST_PATH env var if set, falls back to the canonical
 // repo path). Used by the sheet-qc loop to (a) resolve the sprite
@@ -1288,6 +2073,18 @@ function resolveSheetFilePath(asset) {
   return null;
 }
 
+// Gate for the Phase 4b sheet-QC pass. Sheet-QC normalizes per-frame
+// proportions on the FINAL strips, so it runs whenever the sprite was
+// produced this session. A per-group QC "regen requested" rejection (the
+// default when --qc-auto-regen is off) is NOT a unit failure — the sprite
+// still ships and was marked done — so it must not suppress the proportion
+// pass. Pre-2026-05-28 a rejected-count clause skipped sheet-QC on nearly
+// every unit (eval-animation recommends a regen for almost any imperfect
+// pose), shipping sprites with mismatched, never-resized frames.
+function shouldRunSheetQc({ skipSheetQc, sessionStatus, spriteNewlyDone }) {
+  return !skipSheetQc && sessionStatus === "exited_ok" && Boolean(spriteNewlyDone);
+}
+
 // Phase 4b: post-assembly vision-LLM sheet QC. Runs `assets:eval-sheet`
 // on the unit's freshly-assembled sprite, applies the returned actions
 // (rescale/flip/override) via the appropriate CLI, re-runs assemble
@@ -1321,7 +2118,7 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
   const slugSafe = unit.slug.replace(/[^a-zA-Z0-9_-]/g, "_");
   // The codex-driver run-dir holds the prompt and the session log,
   // but the group STRIPS live in the codex session's $UNIT_WORK
-  // (= .tmp/<YYYYMMDD>/<slug>/). The pre-2026-05-26 code mixed these
+  // (= .tmp/<YYYYMMDD_HHMMSS>/<slug>/). The pre-2026-05-26 code mixed these
   // up and looked for strips in the run-dir, which made every flip/
   // re-assemble action fail with "file not found" even when the
   // vision LLM flagged correctly. Use unitWorkDirAbs for strip I/O;
@@ -1365,10 +2162,14 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
   // recommended an enlarge (>1.0) AND a shrink (<1.0) in consecutive
   // rounds is oscillating — target_fill (which scales BOTH axes
   // uniformly) cannot satisfy a pose whose aspect ratio doesn't match
-  // its peers. The driver promotes such cells to a synthetic `regen`
-  // action so the operator re-renders the offending strip instead of
-  // letting the loop bounce forever.
+  // its peers. The deterministic assembler already equalizes torso MASS
+  // to within ~7% across poses, so an oscillating cell is a QC artifact,
+  // NOT a real defect: on oscillation we CLEAR the cell's override
+  // (reverting to the assembler-normalized size) and LOCK it against
+  // further size rescales this unit — converging immediately instead of
+  // burning an expensive auto-regen on a cell that was already correct.
   const cellRescaleHistory = new Map();
+  const sizeLockedCells = new Set();
   const writeSummary = async () => {
     summary.finishedAt = new Date().toISOString();
     summary.finalActions = finalActions;
@@ -1458,10 +2259,27 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
       `--out=${evalOutPath}`,
       `--debug-dir=${sheetEvalDebugDir}`,
     ];
-    if (opts.codexBin && opts.codexBin !== "codex") evalArgs.push(`--codex-bin=${opts.codexBin}`);
+    const customCodexBin = opts.codexBin && opts.codexBin !== "codex";
+    if (customCodexBin) evalArgs.push(`--codex-bin=${opts.codexBin}`);
+    if (opts.claudeBin && opts.claudeBin !== "claude") evalArgs.push(`--claude-bin=${opts.claudeBin}`);
+    if (opts.geminiBin && opts.geminiBin !== "gemini") evalArgs.push(`--gemini-bin=${opts.geminiBin}`);
+    if (opts.opencodeBin && opts.opencodeBin !== "opencode") evalArgs.push(`--opencode-bin=${opts.opencodeBin}`);
     if (opts.sandbox) evalArgs.push(`--sandbox=${opts.sandbox}`);
     if (opts.bypassApprovals) evalArgs.push("--bypass-approvals");
     if (opts.timeoutSeconds) evalArgs.push(`--timeout=${Math.min(opts.timeoutSeconds, 240)}`);
+    // Evaluator routing: per-site agent overrides win over the global
+    // --evaluator-agent. Default (when nothing else set) is "claude"
+    // with auto-fallback inside the dispatcher — EXCEPT when the
+    // operator explicitly passed a non-default --codex-bin. That
+    // override is a strong signal they want codex (custom build, test
+    // stub, etc.); honor it by defaulting evaluator-agent=codex unless
+    // they ALSO set --evaluator-agent explicitly.
+    const effectiveEvaluatorAgent = opts.evaluatorAgent
+      ?? (customCodexBin ? "codex" : null);
+    if (effectiveEvaluatorAgent) evalArgs.push(`--evaluator-agent=${effectiveEvaluatorAgent}`);
+    if (opts.evaluatorModel) evalArgs.push(`--evaluator-model=${opts.evaluatorModel}`);
+    if (opts.sheetQcAgent) evalArgs.push(`--sheet-qc-agent=${opts.sheetQcAgent}`);
+    if (opts.animFlowAgent) evalArgs.push(`--anim-flow-agent=${opts.animFlowAgent}`);
     // The eval-sheet CLI itself decides whether to use vision or fall
     // back to the deterministic per-cell-bbox heuristic. --fallback=
     // heuristic (default) means: if the vision call fails or returns
@@ -1561,15 +2379,30 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
         promotedActions.push(a);
         continue;
       }
+      // A cell locked after a prior oscillation keeps the assembler's
+      // normalized size — drop any further size rescale for it so the
+      // loop can't re-enter the bounce.
+      if (sizeLockedCells.has(a.cell)) {
+        if (!opts.quiet) {
+          process.stdout.write(`[sheet-qc] cell ${a.cell}: size-locked (reverted on oscillation) — dropping rescale ×${a.relative_size}\n`);
+        }
+        continue;
+      }
       const history = cellRescaleHistory.get(a.cell) ?? [];
       const flipped = history.some((prev) => (prev > 1.0 && a.relative_size < 1.0) || (prev < 1.0 && a.relative_size > 1.0));
       history.push(a.relative_size);
       cellRescaleHistory.set(a.cell, history);
       if (flipped) {
+        // Oscillation: target_fill can't converge for this pose. Revert to
+        // the assembler-normalized size (clear the override) and LOCK the
+        // cell — do NOT auto-regen. The assembler equalizes torso mass to
+        // ~7% across poses, so the cell is already correct; promoting to
+        // regen here just burned codex credits on a non-defect.
+        sizeLockedCells.add(a.cell);
         promotedActions.push({
-          type: "regen",
+          type: "revert-size",
           cell: a.cell,
-          reason: `oscillation detected — rescale history ${history.map((v) => v.toFixed(2)).join(" → ")} flipped sign. Pose's aspect ratio doesn't match peers; target_fill rescale cannot converge. Operator must regen this cell.`,
+          reason: `oscillation detected — rescale history ${history.map((v) => v.toFixed(2)).join(" → ")} flipped sign. Reverting to assembler-normalized size and locking; the deterministic torso-mass normalize owns this cell's scale.`,
         });
       } else {
         promotedActions.push(a);
@@ -1602,6 +2435,14 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
           args: [],
           deferred: true,
         };
+      } else if (action.type === "revert-size") {
+        // Oscillation resolution: clear this cell's size override so it
+        // renders at the assembler-normalized scale. Idempotent — clearing
+        // an absent override is a no-op, not a failure.
+        res = runAssetsCli(["override-cell", assetId, `--cell=${action.cell}`, "--clear"]);
+        if (!opts.quiet) {
+          process.stdout.write(`[sheet-qc] cell ${action.cell}: reverted to assembler-normalized size (override cleared, size-locked) — no regen\n`);
+        }
       } else if (action.type === "rescale") {
         res = runAssetsCli([
           "override-cell", assetId,
@@ -1613,6 +2454,7 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
         if (typeof action.target_fill === "number") flags.push(`--target-fill=${action.target_fill}`);
         if (typeof action.padding_px === "number") flags.push(`--padding-px=${action.padding_px}`);
         if (action.direction) flags.push(`--direction=${action.direction}`);
+        if (typeof action.airborne === "boolean") flags.push(`--airborne=${action.airborne}`);
         if (flags.length === 0) {
           res = { ok: false, status: -1, stdoutTail: "", stderrTail: "no override flags resolved from action", durationMs: 0, args: [] };
         } else {
@@ -1780,7 +2622,7 @@ async function runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs }) {
 // per-group / per-round bundles, doesn't duplicate them.
 //
 // Location: <unitDir>/sprite/debug/qc-summary.json
-async function writeConsolidatedQcSummary({ unit, runDir, qcResult, sheetQcResult, sessionStatus, unitWorkDirAbs }) {
+async function writeConsolidatedQcSummary({ unit, runDir, qcResult, sheetQcResult, sessionStatus, unitWorkDirAbs, decleanSummary }) {
   const slugSafe = unit.slug.replace(/[^a-zA-Z0-9_-]/g, "_");
   // Co-locate with the per-group + sheet-QC bundles under the unit-
   // work dir. Falls back to the codex-driver run-dir if no work dir
@@ -1809,6 +2651,11 @@ async function writeConsolidatedQcSummary({ unit, runDir, qcResult, sheetQcResul
         ? path.relative(repoRoot, sheetQcResult.summaryPath)
         : null,
       debugBundleHint: ".tmp/.../sprite/debug/sheet-qc/round-<N>/",
+    } : null,
+    decleanFrames: decleanSummary ? {
+      cleanedGroups: decleanSummary.ran.map((r) => r.phase),
+      skipped: decleanSummary.skipped,
+      failed: decleanSummary.failed,
     } : null,
   };
   await fs.writeFile(
@@ -1899,7 +2746,7 @@ async function main() {
     }
     if (units.length > 0) {
       process.stdout.write(`\n--- per-unit prompt preview (${units[0].slug}) ---\n`);
-      process.stdout.write(buildPerUnitPrompt(units[0]));
+      process.stdout.write(buildPerUnitPrompt(units[0], {}, { singleCallGen: opts.singleCallGen, twoCallGen: opts.twoCallGen }));
     }
     process.exit(0);
     return;
@@ -1940,7 +2787,6 @@ async function main() {
       const ids = unit.pending.map((p) => p.role).join(",");
       process.stdout.write(`[${i + 1}/${units.length}] ${unit.slug} starting (${ids}) …\n`);
     }
-    const before = await loadLedgerSafe();
     // Pre-compute the codex-side $UNIT_WORK so the prompt embeds the
     // SAME string the QC hooks will look at after the session. This
     // closes the path-mismatch hole where the driver looked for
@@ -1948,19 +2794,105 @@ async function main() {
     // `.tmp/<date>/<slug>/sprite/`.
     const unitWorkDirRel = computeUnitWorkDir(unit.slug);
     const unitWorkDirAbs = path.join(repoRoot, unitWorkDirRel);
-    const session = await runOneUnit({
-      unit, opts, runDir,
-      scope: opts.onlyGroup ? { onlyGroup: opts.onlyGroup } : {},
-      unitWorkDirRel,
-    });
-    const after = await loadLedgerSafe();
+
+    // Auto-chroma swap loop (2026-05-28). On each iteration:
+    //   1. Run codex session (with current chromaOverride if set).
+    //   2. If autoChroma is on AND the reference was (re)generated,
+    //      empirically check whether the chroma collides with body
+    //      pixels.
+    //   3. If unsafe + safer alternative exists + swap budget OK,
+    //      reset the unit's ledger entries and loop with the new
+    //      chroma. Otherwise break.
+    // The QC / sheet-QC pipelines below operate on the FINAL session
+    // result (after any swaps converged).
+    let session = null;
+    let before = null;
+    let after = null;
+    let chromaOverride = null;
+    const initialSidecar = await readChromaSidecar(unitWorkDirAbs);
+    if (initialSidecar?.chosen) chromaOverride = initialSidecar.chosen;
+    const chromaSwapLog = [];
+    // Hard cap on TOTAL session attempts per unit to defend against an
+    // infinite swap loop (e.g. if every profile is unsafe somehow).
+    const maxAttempts = (opts.autoChroma ? opts.autoChromaMaxSwaps : 0) + 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      before = await loadLedgerSafe();
+      session = await runOneUnit({
+        unit, opts, runDir,
+        scope: opts.onlyGroup ? { onlyGroup: opts.onlyGroup } : {},
+        unitWorkDirRel,
+        chromaOverride,
+      });
+      after = await loadLedgerSafe();
+      if (!opts.autoChroma || session.status !== "exited_ok") break;
+      const refId = `unit:${unit.slug}:reference`;
+      const refNewlyDone = !before[refId] && after[refId];
+      if (!refNewlyDone) break;
+      const swap = await runChromaAutoSwap({ unit, unitWorkDirAbs, manifest, opts });
+      chromaSwapLog.push(swap);
+      if (!swap.swapped) break;
+      chromaOverride = swap.newChroma;
+    }
     // Phase 4 QC hook: only run if (a) opt-in (opts.skipQc=false), (b)
     // Codex session exited successfully, AND (c) the unit's sprite was
     // newly produced this session (i.e. there are group strips to check).
     let qcResult = null;
     let sheetQcResult = null;
+    let decleanSummary = null;
     const spriteId = `unit:${unit.slug}:sprite`;
     const spriteNewlyDone = !before[spriteId] && after[spriteId];
+    // Phase 3.3: SINGLE-CALL mode — slice the one 12-frame image into the 4
+    // group raw strips before anything else consumes them.
+    let sliceSummary = null;
+    if ((opts.singleCallGen || opts.twoCallGen) && session.status === "exited_ok" && spriteNewlyDone) {
+      try {
+        sliceSummary = await runSliceForUnit({ unit, unitWorkDirAbs, opts });
+      } catch (e) {
+        if (!opts.quiet) process.stderr.write(`[slice] ${unit.slug}: hook crashed: ${e.message}\n`);
+      }
+    }
+    // Phase 3.4: RE-KEY raws (conservative key + adaptive despill) BEFORE
+    // declean — replaces the agent's edge-eating key so the whole rest of
+    // the pipeline consumes the clean extraction.
+    let rekeySummary = null;
+    if (opts.rekeyFromRaw && session.status === "exited_ok" && spriteNewlyDone) {
+      try {
+        rekeySummary = await runRekeyForUnit({ unit, unitWorkDirAbs, opts });
+      } catch (e) {
+        if (!opts.quiet) process.stderr.write(`[rekey] ${unit.slug}: hook crashed: ${e.message}\n`);
+      }
+    }
+    // Phase 3.5: declean frame guides. Runs BEFORE per-group QC so the
+    // validator sees the cleaned strips (no spurious boundary-touch
+    // failures from soft-matte halo or AI-painted gray rectangles at
+    // the seed-template frame positions).
+    if (opts.autoDecleanFrames && session.status === "exited_ok" && spriteNewlyDone) {
+      try {
+        decleanSummary = await runDecleanForUnit({ unit, unitWorkDirAbs, opts });
+      } catch (e) {
+        if (!opts.quiet) {
+          process.stderr.write(`[declean] ${unit.slug}: hook crashed: ${e.message}\n`);
+        }
+      }
+    }
+    // Phase 3.6: DETERMINISTIC FRAME GATE. Runs after declean, BEFORE
+    // per-group QC + assembly — computes per-cell "main points" and flags
+    // MISSING / DUPLICATE / SCALE_OUTLIER / phase-motion with ZERO tokens,
+    // so structural defects are caught (and optionally regenerated, named)
+    // before any vision/assembly spend. Advisory unless --gate-auto-regen.
+    let gateResult = null;
+    if (opts.frameGate && session.status === "exited_ok" && spriteNewlyDone) {
+      try {
+        gateResult = await runFrameGateForUnit({ unit, unitWorkDirAbs, opts });
+        if (gateResult.blockingPhases.length > 0) {
+          gateResult = await resolveFrameGateBlocks({ unit, runDir, opts, unitWorkDirAbs, gateResult });
+        }
+      } catch (e) {
+        if (!opts.quiet) {
+          process.stderr.write(`[frame-gate] ${unit.slug}: hook crashed: ${e.message}\n`);
+        }
+      }
+    }
     if (!opts.skipQc && session.status === "exited_ok" && spriteNewlyDone) {
       try {
         qcResult = await runQcForUnit({ unit, runDir, opts, unitWorkDirAbs });
@@ -1971,11 +2903,10 @@ async function main() {
       }
     }
     // Phase 4b: vision-LLM sheet QC. Runs AFTER per-group QC so the
-    // cheap heuristic checks catch obvious failures first. Only runs
-    // when (a) opt-in (not --skip-sheet-qc), (b) the per-group QC
-    // didn't outright reject the unit, (c) the sprite was produced.
-    if (!opts.skipSheetQc && session.status === "exited_ok" && spriteNewlyDone
-        && (!qcResult || qcResult.rejected?.length === 0 || !qcResult.rejected)) {
+    // cheap heuristic checks catch obvious failures first. Runs whenever
+    // the sprite was produced this session — independent of the per-
+    // group QC verdict (see shouldRunSheetQc).
+    if (shouldRunSheetQc({ skipSheetQc: opts.skipSheetQc, sessionStatus: session.status, spriteNewlyDone })) {
       try {
         sheetQcResult = await runSheetQcForUnit({ unit, runDir, opts, unitWorkDirAbs });
       } catch (e) {
@@ -1984,13 +2915,23 @@ async function main() {
         }
       }
     }
+    // Phase 4c: per-cell SIZE equalize on the FINAL assembled sheet so every
+    // frame reads at the same on-screen size (deterministic, one-shot).
+    let equalizeResult = null;
+    if (opts.equalizeGroups && session.status === "exited_ok" && spriteNewlyDone) {
+      try {
+        equalizeResult = await runEqualizeForUnit({ unit, unitWorkDirAbs, opts });
+      } catch (e) {
+        if (!opts.quiet) process.stderr.write(`[equalize] ${unit.slug}: hook crashed: ${e.message}\n`);
+      }
+    }
     // Consolidated per-unit qc-summary.json: aggregates per-group QC +
     // sheet QC into ONE inspect-friendly file under the unit's debug
     // dir so an operator can see the full pipeline outcome in one
     // place without hunting through scattered round dirs.
-    if (qcResult || sheetQcResult) {
+    if (qcResult || sheetQcResult || decleanSummary) {
       try {
-        await writeConsolidatedQcSummary({ unit, runDir, qcResult, sheetQcResult, sessionStatus: session.status, unitWorkDirAbs });
+        await writeConsolidatedQcSummary({ unit, runDir, qcResult, sheetQcResult, sessionStatus: session.status, unitWorkDirAbs, decleanSummary });
       } catch (e) {
         if (!opts.quiet) {
           process.stderr.write(`[qc-summary] ${unit.slug}: failed to write consolidated summary: ${e.message}\n`);
@@ -2000,6 +2941,13 @@ async function main() {
     const outcome = summarizeUnitOutcome(unit, before, after, session);
     outcome.qc = qcResult;
     outcome.sheetQc = sheetQcResult;
+    outcome.frameGate = gateResult;
+    outcome.slice = sliceSummary;
+    outcome.rekey = rekeySummary;
+    outcome.equalize = equalizeResult;
+    if (chromaSwapLog.length > 0) {
+      outcome.chromaSwaps = chromaSwapLog;
+    }
     outcomes.push(outcome);
     printUnitOutcomeLine(opts, i, units.length, outcome);
     if (outcome.newlyDone.length === 0) {
@@ -2076,7 +3024,10 @@ export {
   parseUnitId,
   summarizeUnitOutcome,
   runQcForUnit,
+  shouldRunSheetQc,
   runSheetQcForUnit,
+  runFrameGateForUnit,
+  resolveBodyPlan,
   writeConsolidatedQcSummary,
   buildCodexDecide,
   buildDecisionPrompt,

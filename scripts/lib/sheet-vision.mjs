@@ -22,11 +22,9 @@
 // rescale handler reads the current effective target_fill from the
 // manifest, multiplies, clamps to (0, 1.5], writes the new value.
 
-import { spawnSync } from "node:child_process";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { repoRoot } from "./repo-utils.mjs";
+// (No I/O imports — evalSheetWithCodex moved to scripts/lib/evaluator/codex.mjs;
+//  this module now contains only the pure prompt/heuristic helpers + a
+//  thin re-export shim for backward compat.)
 
 // `regen` joins the action set on 2026-05-26 so the vision LLM can
 // flag cells whose POSE — not just size — is wrong for the animation
@@ -60,34 +58,35 @@ const DEFAULT_BASELINE_OPTIONS = {
   // within a phase.
   smallAreaRatio: 0.65,
   largeAreaRatio: 1.50,
-  // BODY-HEIGHT-based size check (primary signal). bodyBbox.h is the
-  // bbox AFTER eroding thin extensions (sword blades, extended limbs).
-  // It's the closest geometric proxy to "perceived character height"
-  // and is what humans notice when comparing cells in a row.
+  // BODY-SIZE check (primary signal). The metric is the body DIAGONAL
+  // √(w²+h²) AFTER eroding thin extensions (wings, tails, sword blades,
+  // extended limbs). The diagonal is the most POSE-INVARIANT size signal
+  // (empirically the lowest cross-pose spread for both quadrupeds and
+  // winged bipeds): a crouch lowers height but widens, a rear raises
+  // height but narrows — the diagonal absorbs both, so the same animal
+  // reads as the same size in every pose.
   //
-  // Phase-aware bounds: idle is tight (all 3 standing poses should
-  // look similar). locomotion / combat are looser (passing pose is
-  // naturally lower; strike pose lower than windup/recover). death is
-  // very loose (progressive collapse → lying flat).
+  // Because the metric is pose-invariant, the bounds are TIGHT for every
+  // phase (2026-05-28). Previously body-HEIGHT forced very loose death
+  // bounds (a lying-flat pose collapses height ~4:1), which let large
+  // outliers like a rearing hit-recoil through. With the diagonal those
+  // bounds are safe to tighten, so the flow auto-corrects size outliers
+  // in every phase instead of only idle.
   //
   // A cell is flagged small-body-h or large-body-h when
-  // cell.bodyBbox.h / group.medianBodyH lands outside [lo, hi] for
-  // that phase.
+  // cell_body_diagonal / group.medianBodyDiag lands outside [lo, hi].
   bodyHeightBoundsByPhase: {
     idle:       { lo: 0.90, hi: 1.12 },
-    locomotion: { lo: 0.78, hi: 1.30 },
-    combat:     { lo: 0.70, hi: 1.40 },
-    // Death has the widest legitimate variance: standing recoil →
-    // falling → lying flat is a 4:1 body-h ratio on a side-on creature
-    // (lying flat compresses body-h to ~25-35% of standing). Tight
-    // bounds here false-fire on legitimate progressive collapse, so
-    // we keep it loose and let the LLM's animation-flow pass judge
-    // whether the collapse looks right.
-    death:      { lo: 0.25, hi: 1.70 },
+    locomotion: { lo: 0.85, hi: 1.18 },
+    combat:     { lo: 0.84, hi: 1.20 },
+    // Death (recoil → falling → lying): orientation changes but the
+    // body's longest axis stays ~constant, so these should match too.
+    // Slightly looser top bound for a rearing recoil opener.
+    death:      { lo: 0.82, hi: 1.20 },
     // Anything not in the table (legacy / non-standard groups) gets a
     // moderate default. The single "sheet" bucket used by legacy test
     // fixtures also lands here.
-    default:    { lo: 0.80, hi: 1.25 },
+    default:    { lo: 0.85, hi: 1.18 },
   },
   // HARD constraint: a cell is flagged "overflow" if the bbox extends
   // past this fraction of the cell dim on either axis. Overflowing
@@ -106,13 +105,18 @@ const DEFAULT_BASELINE_OPTIONS = {
   // Tiny bbox heights are chroma-key residue / anti-aliasing artifacts
   // (not a real pose). Skip them entirely. Default: max(8, 10% of cellH).
   minMeaningfulHeight: null,
+  // SIZE OWNERSHIP (2026-06-01): peer-relative size is owned by the
+  // assembler's deterministic torso-mass normalization (assets.mjs
+  // perceivedBodyMeasure / calibratedBodyMeasure). When flagSize is
+  // false (the default) computeSheetBaselines does NOT emit
+  // small/large-body-h or small/large-area outliers, so neither the
+  // vision prompt nor the heuristic produces peer-size `rescale` actions
+  // that fight the assembler and oscillate on aspect-mismatched poses
+  // (wide lying-death vs tall rear-up). Cell-overflow (a HARD physical
+  // constraint — the silhouette must fit the cell) is ALWAYS flagged
+  // regardless of this switch.
+  flagSize: false,
 };
-
-// Cache path for the codex CLI's image-input capability probe. Cache
-// content is a small JSON: { capability, codexVersion, probedAt }.
-// Including the codex version means a codex upgrade naturally
-// invalidates the cache.
-const CODEX_VISION_CAP_CACHE = path.join(repoRoot, ".tmp", ".codex-vision-cap");
 
 // Compute per-group baseline medians + per-cell outlier flags from the
 // post-assembly bbox measurements. This is the SINGLE source of truth
@@ -159,17 +163,42 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
   const minH = opts.minMeaningfulHeight ?? (cellH ? Math.max(8, Math.floor(cellH * 0.10)) : 8);
 
   const measureByIndex = new Map(measurements.map((m) => [m.index, m]));
-  // Group cells. Missing group → single "sheet" bucket.
-  const byGroup = new Map();
   const enriched = cells.map((c) => {
     const m = measureByIndex.get(c.index);
-    const bbox = m?.bbox ?? null;
-    const bodyBbox = m?.bodyBbox ?? null;
-    const groupKey = c.group ?? "sheet";
-    if (!byGroup.has(groupKey)) byGroup.set(groupKey, []);
-    byGroup.get(groupKey).push({ cell: c, measurement: m, bbox, bodyBbox });
-    return { cell: c, measurement: m, bbox, bodyBbox, group: groupKey };
+    return { cell: c, measurement: m, bbox: m?.bbox ?? null, bodyBbox: m?.bodyBbox ?? null, group: c.group ?? "sheet" };
   });
+  // PERCEIVED SIZE = body diagonal blended with eroded torso MASS — the
+  // SAME anchor the assembler uses (assets.mjs perceivedBodyMeasure), so
+  // the QC judges size the way the assembler set it instead of by bbox
+  // alone (which lets a dynamic, lower-mass pose pass while a viewer sees
+  // it as small, and would otherwise flag the assembler's mass-corrected
+  // frames as "too big" and shrink them — fighting the scaler).
+  const sortNum = (a, b) => a - b;
+  const med = (arr) => { if (!arr.length) return 0; const s = [...arr].sort(sortNum); const mid = Math.floor(s.length / 2); return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2; };
+  const diagOf = (b) => (b && b.w > 0 && b.h > 0) ? Math.hypot(b.w, b.h) : 0;
+  const massDiamOf = (m) => (Number.isFinite(m?.bodyMassPx) && m.bodyMassPx > 0) ? 2 * Math.sqrt(m.bodyMassPx / Math.PI) : 0;
+  // Anchor PURELY on torso MASS (mirror of assets.mjs perceivedBodyMeasure):
+  // ignore the wing/tail-polluted diagonal, size by the eroded torso, and
+  // clamp relative to the MEDIAN TORSO (not the per-cell diagonal) so a
+  // foreshortened pose isn't ballooned.
+  const sheetMassRatio = med(
+    enriched.map((e) => ({ d: diagOf(e.bodyBbox), md: massDiamOf(e.measurement) }))
+      .filter((x) => x.d > 0 && x.md > 0).map((x) => x.md / x.d),
+  );
+  const medianMassDiam = med(enriched.map((e) => massDiamOf(e.measurement)).filter((x) => x > 0));
+  for (const e of enriched) {
+    const d = diagOf(e.bodyBbox);
+    const md = massDiamOf(e.measurement);
+    e.perceived = (md > 0 && sheetMassRatio > 0 && medianMassDiam > 0)
+      ? Math.min(medianMassDiam * 1.30, Math.max(medianMassDiam * 0.78, md)) / sheetMassRatio
+      : d;
+  }
+  // Group cells. Missing group → single "sheet" bucket.
+  const byGroup = new Map();
+  for (const e of enriched) {
+    if (!byGroup.has(e.group)) byGroup.set(e.group, []);
+    byGroup.get(e.group).push(e);
+  }
 
   // Per-group medians from cells with a usable bbox.
   const groups = {};
@@ -197,6 +226,11 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
     const usableBody = items.filter((it) => it.bodyBbox && it.bodyBbox.h >= Math.max(4, Math.floor(minH / 2)));
     const bodyHs = usableBody.map((it) => it.bodyBbox.h).sort((a, b) => a - b);
     const bodyWs = usableBody.map((it) => it.bodyBbox.w).sort((a, b) => a - b);
+    // PERCEIVED SIZE (body diagonal blended with torso mass) is the
+    // primary "creature size" signal — pose-invariant AND mass-aware, so a
+    // dynamic/foreshortened pose isn't read as the same size just because
+    // its bbox matches. MUST mirror assets.mjs perceivedBodyMeasure.
+    const bodyDiags = usableBody.map((it) => it.perceived).filter((v) => v > 0).sort((a, b) => a - b);
     // Coefficient of variation on aspects — reported to LLM, not used
     // by heuristic (anatomy judgement is the LLM's job).
     const aspectMean = aspects.length > 0 ? aspects.reduce((s, v) => s + v, 0) / aspects.length : 0;
@@ -221,6 +255,8 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
       // is the target for height-based rescale.
       medianBodyH: bodyHs.length > 0 ? medianOf(bodyHs) : null,
       medianBodyW: bodyWs.length > 0 ? medianOf(bodyWs) : null,
+      // Primary character-scale signal (pose-invariant body diagonal).
+      medianBodyDiag: bodyDiags.length > 0 ? medianOf(bodyDiags) : null,
       bodyCount: usableBody.length,
       count: usable.length,
     };
@@ -233,7 +269,7 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
   const boundsFor = (groupKey) => phaseBounds[groupKey] ?? defaultBounds;
 
   // Annotate each cell with deltas + outlier reasons.
-  const out = enriched.map(({ cell, measurement, bbox, bodyBbox, group }) => {
+  const out = enriched.map(({ cell, measurement, bbox, bodyBbox, group, perceived }) => {
     const g = groups[group];
     const reasons = [];
     let deltaW = null;
@@ -248,27 +284,35 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
     // outlier reasons.
     const tooSmallToFlag = bbox ? bbox.h < minH : true;
     if (bbox && !tooSmallToFlag) {
-      // PRIMARY size check: BODY-HEIGHT (bodyBbox.h, post-erosion).
-      // Tracks "perceived character height" without being thrown off
-      // by extended sword/bow tips or limb extensions. Phase-aware
-      // bounds: idle is tight (3 standing poses should match), death
-      // is loose (progressive collapse).
-      if (g && g.medianBodyH && bodyBbox && bodyBbox.h > 0) {
-        const r = bodyBbox.h / g.medianBodyH;
+      // PRIMARY size check: PERCEIVED SIZE (body diagonal blended with
+      // torso mass), so a dynamic/foreshortened pose with the same bbox
+      // but less mass is correctly flagged as small. Phase-aware bounds:
+      // idle is tight (3 standing poses should match), death is looser.
+      const bodyDiagAvailable = Boolean(g && g.medianBodyDiag && perceived > 0);
+      if (bodyDiagAvailable) {
+        const r = perceived / g.medianBodyDiag;
         deltaBodyH = Number((r - 1).toFixed(3));
         const bounds = boundsFor(group);
-        if (r < bounds.lo) reasons.push("small-body-h");
-        else if (r > bounds.hi) reasons.push("large-body-h");
+        // Peer-relative size is the assembler's job (see flagSize note in
+        // DEFAULT_BASELINE_OPTIONS). deltaBodyH is still reported for
+        // diagnostics; the outlier push is gated so the rescale loop
+        // can't second-guess the torso-mass normalization and oscillate.
+        if (opts.flagSize) {
+          if (r < bounds.lo) reasons.push("small-body-h");
+          else if (r > bounds.hi) reasons.push("large-body-h");
+        }
       }
-      // SECONDARY check: silhouette AREA. Catches catastrophic small-
-      // wolf renders (cell area < 65% of group median) that body-h
-      // might miss when the AI compressed both width and height
-      // proportionally.
+      // FALLBACK check: silhouette AREA — ONLY when body-max couldn't be
+      // measured (a too-thin/wispy pose erodes to nothing). When body-max
+      // IS available it is the sole size signal: a flat/lying or crouched
+      // pose legitimately has a small silhouette area (compact, not a
+      // small creature) and must NOT be flagged — flagging it here is what
+      // ballooned the lying death frame on upscale (2026-05-28).
       const cellArea = measurement?.area;
-      if (g && g.medianArea && Number.isFinite(cellArea) && cellArea > 0) {
+      if (opts.flagSize && !bodyDiagAvailable && g && g.medianArea && Number.isFinite(cellArea) && cellArea > 0) {
         const r = cellArea / g.medianArea;
-        if (r < opts.smallAreaRatio && !reasons.includes("small-body-h")) reasons.push("small-area");
-        else if (r > opts.largeAreaRatio && !reasons.includes("large-body-h")) reasons.push("large-area");
+        if (r < opts.smallAreaRatio) reasons.push("small-area");
+        else if (r > opts.largeAreaRatio) reasons.push("large-area");
       }
       // Bbox W/H deltas are KEPT for diagnostic + cell-overflow checks,
       // but no longer the primary size signal. The old smallRatio /
@@ -305,6 +349,7 @@ export function computeSheetBaselines({ cells, measurements, sheetDims, options 
       col: measurement?.col ?? null,
       bbox: bbox ? { ...bbox } : null,
       bodyBbox: bodyBbox ? { ...bodyBbox } : null,
+      perceived: perceived || null,
       deltaW,
       deltaH,
       deltaBodyH,
@@ -366,7 +411,7 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
       ? `${g.medianW.toFixed(0)}×${g.medianH.toFixed(0)}`
       : "(insufficient data)";
     const body = (g.medianBodyW != null && g.medianBodyH != null)
-      ? `median body-bbox ${g.medianBodyW.toFixed(0)}×${g.medianBodyH.toFixed(0)}`
+      ? `median body-bbox ${g.medianBodyW.toFixed(0)}×${g.medianBodyH.toFixed(0)} (median body-size=${g.medianBodyDiag != null ? g.medianBodyDiag.toFixed(0) : "n/a"})`
       : "median body-bbox n/a";
     const area = g.medianArea != null ? `median area ${g.medianArea.toFixed(0)}px` : "median area n/a";
     const aspect = g.medianAspect != null ? `median aspect ${g.medianAspect.toFixed(2)}` : "median aspect n/a";
@@ -382,8 +427,13 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
     const area = m?.area != null ? `${m.area}px` : "n/a";
     const g = baseline.groups[c.group];
     const areaRatio = m?.area && g?.medianArea ? `(${(m.area / g.medianArea * 100).toFixed(0)}% of ${c.group} median)` : "";
-    const bodyHRatio = m?.bodyBbox && g?.medianBodyH
-      ? `(${(m.bodyBbox.h / g.medianBodyH * 100).toFixed(0)}% of ${c.group} median body-h)`
+    // SIZE signal = body's LONGEST axis (pose-invariant). Height alone is
+    // pose-dependent (a lying/crouched pose is flat → low height but the
+    // SAME creature), so reporting height-ratio made the model inflate
+    // flat death poses. Report max-axis ("body-size") instead.
+    const cellPerceived = b?.perceived ?? null;
+    const bodyMaxRatio = cellPerceived != null && g?.medianBodyDiag
+      ? `body-size=${cellPerceived.toFixed(0)} (${(cellPerceived / g.medianBodyDiag * 100).toFixed(0)}% of ${c.group} median body-size)`
       : "";
     const aspect = m?.bbox && m.bbox.h > 0 ? (m.bbox.w / m.bbox.h).toFixed(2) : "?";
     const aspectVs = g?.medianAspect ? `(group median ${g.medianAspect.toFixed(2)})` : "";
@@ -398,7 +448,7 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
     return [
       `  cell ${c.index} (${c.group}, ${rowCol}):`,
       `    full bbox: ${bbox}   aspect: ${aspect} ${aspectVs}   area: ${area} ${areaRatio}`,
-      `    body bbox (post-erode, weapons/extensions removed): ${bodyBox} ${bodyHRatio}   body aspect: ${bodyAspect}`,
+      `    body bbox (post-erode, weapons/extensions removed): ${bodyBox}   ${bodyMaxRatio}   body aspect: ${bodyAspect}`,
       `    overflow: ${overflow}   |   ${outlierTag}`,
       `    intent: ${c.intent ?? "(none)"}`,
       `    directive: ${(c.ai_pose_directive ?? "").slice(0, 220)}`,
@@ -466,33 +516,57 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
     "  • death (cells 9,10,11): hit-recoil → falling → lying. PROGRESSIVE.",
     "    - Cell 9 (hit recoil): twisted body, still on feet.",
     "    - Cell 10 (falling): mid-collapse, partly down.",
-    "    - Cell 11 (lying): fully on ground. WIDER bbox is expected, but",
-    "      MUST stay inside the cell (the assembler slices at cell",
-    "      boundaries). If cell 11 overflows, recommend `rescale` to fit.",
+    "    - Cell 11 (lying): fully on ground. The body is HORIZONTAL, so it",
+    "      is naturally LOW (small body-height) and WIDE (large body-",
+    "      width). Its SIZE is the body-width (the longest axis) — do NOT",
+    "      treat a lying pose as 'too small' because its height is low and",
+    "      do NOT upscale it; that balloons it far past its peers. Only",
+    "      `rescale` it DOWN if it overflows the cell.",
     "",
     "Action rules:",
-    "  • `rescale` — fix character-scale outliers. `relative_size` is the",
-    "    multiplier applied to the cell's current target_fill. The",
-    "    assembler's per-cell normalization scales every dim uniformly,",
-    "    so multiplying target_fill by F multiplies bodyBbox.h by F.",
-    "    Pick the factor as:",
-    "      - for `small-body-h`: factor = group_median_body_h / current_body_h.",
-    "        This is the PRIMARY scale fix. Robust because body-h drops",
-    "        the sword/bow tip noise. Use it whenever a cell looks shorter",
-    "        than its peers but otherwise correct anatomy.",
-    "      - for `large-body-h`: factor = group_median_body_h / current_body_h",
-    "        (< 1; shrink toward the median).",
-    "      - for `small-area` / `large-area` (without body-h flag):",
-    "        factor ≈ sqrt(group_median_area / current_area). Catastrophic-",
-    "        only — area outliers without body-h outliers are rare and",
-    "        usually a sign of pose shape change rather than scale change.",
-    "      - for `overflow-w` or `overflow-h`: factor ≈ 0.85 × cell_dim /",
-    "        current_bbox (cell must NOT extend past 92% of its dim).",
+    "  • SIZE is NOT your job. Cell size is owned deterministically by the",
+    "    assembler's torso-mass normalization; do NOT emit any size action.",
+    "    The `body-size` numbers above are FYI only. If a frame merely looks",
+    "    a touch bigger/smaller, LEAVE it — the assembler already equalized",
+    "    it. Only when a frame's POSE itself is wrong (not its scale) use",
+    "    `regen`. Any cell-overflow is shrunk deterministically for you.",
     "  • `flip` — facing disagrees with group peers. Use this when the",
     "    measurements look fine but the IMAGE shows the silhouette",
     "    pointing the wrong way. Measurements can't detect facing.",
     "  • `override` — special padding / hard target_fill if rescale",
-    "    alone cannot fix the issue.",
+    "    alone cannot fix the issue. ALSO sets per-frame VERTICAL anchoring",
+    "    via `airborne` (boolean). Judge EACH frame's GROUND CONTACT from",
+    "    the image. TWO signals matter: (1) FOOT CONTACT — is a foot/leg",
+    "    planted FLAT on the ground bearing weight? and, for WINGED",
+    "    creatures, (2) WING POSTURE — are the wings in an ACTIVE flight",
+    "    beat (spread / mid-downstroke / raised for lift), not folded?",
+    "      - GROUNDED (DEFAULT — do NOT emit airborne): a foot/leg is",
+    "        planted FLAT on the ground bearing weight. This INCLUDES all",
+    "        LOCOMOTION / movement (walk, run, trot, prowl — the creature",
+    "        moves on its LEGS, even a winged bird flapping as it runs),",
+    "        idle (perched / standing), and the lying death pose. A",
+    "        raised or flapping wing does NOT by itself lift a frame whose",
+    "        foot is planted FLAT on the ground.",
+    "      - AIRBORNE (emit `airborne: true`; lifted only MODESTLY, like a",
+    "        hop/takeoff, so the phase reads as rising off the ground and",
+    "        settling again) when the body is off the ground with NO foot",
+    "        planted flat. ANY of these qualifies: (a) feet tucked /",
+    "        dangling, body fully aloft — a bird in sustained flight, a",
+    "        wolf at the apex of a leap; (b) a WINGED creature with wings",
+    "        in an active flight beat (spread / mid-downstroke / raised)",
+    "        and no foot planted flat — a diving / swooping / lunging",
+    "        STRIKE; (c) the feet are OBSCURED by an effect (flame, dust,",
+    "        motes, energy) with no visible ground line — do NOT assume a",
+    "        hidden planted foot; if the wings are active, read it as",
+    "        AIRBORNE. Talons thrust FORWARD at a target are STRIKING, not",
+    "        standing: a forward talon-reach is NOT a planted foot.",
+    "      - This flow has NO dedicated landing phase (the phases are",
+    "        idle / locomotion / combat / death). Do NOT downgrade a",
+    "        winged combat strike to grounded by calling it a 'landing'.",
+    "    Tie-breaker: a foot UNAMBIGUOUSLY planted flat → GROUNDED.",
+    "    Otherwise, a winged creature with active wings → AIRBORNE; a",
+    "    wingless creature when still genuinely unsure → GROUNDED.",
+    '    Shape: `{ type: "override", cell: <int>, airborne: <bool>, reason }`.',
     "  • `regen` — the cell's CHARACTER PROPORTIONS or POSE are wrong.",
     "    Rescale can't fix this — only a fresh image_gen call can. Use",
     "    `regen` when:",
@@ -509,25 +583,21 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
     "    codex --only-group=<phase> if autoRegen is enabled.",
     "",
     "Constraints:",
-    "  • Address EVERY outlier cell listed above. A flagged cell whose",
-    "    pose-directive plausibly justifies the deviation (e.g. lying",
-    "    death pose IS wider) STILL needs an action so the silhouette",
-    "    fits inside the cell — return a `rescale` toward the cell-dim",
-    "    boundary, with the justification in `reason`.",
+    "  • Any cell listed as an outlier above OVERFLOWS its cell; the",
+    "    assembler shrinks it deterministically — you need not act on it.",
+    "    Focus on facing, ground-contact, and wrong-pose.",
     "  • Non-outlier (ok) cells DO NOT need actions. List them in",
     "    `ok_cells` so the QC loop can verify coverage.",
-    "  • Pick `relative_size` in [0.3, 1.8]. Values outside this range",
-    "    signal a bad source pose — emit `regen` instead.",
-    "  • Prefer `regen` over an extreme `rescale` when the visible problem",
-    "    is the POSE (anatomy / animation flow) rather than the SIZE.",
+    "  • Do NOT emit size/`rescale` actions — cell size is deterministic.",
+    "    Prefer `regen` when the visible problem is the POSE (anatomy /",
+    "    animation flow).",
     "",
     "Respond with ONE JSON object — NOTHING ELSE — of this exact shape:",
     "    {",
     '      "actions": [',
-    '        { "type": "rescale", "cell": <int>, "relative_size": <number>, "reason": "…" },',
-    '        { "type": "flip",    "cell": <int>, "reason": "…" },',
-    '        { "type": "override", "cell": <int>, "target_fill"?: <number>, "padding_px"?: <int>, "direction"?: "left"|"right", "reason": "…" },',
-    '        { "type": "regen",   "cell": <int>, "reason": "…" }',
+    '        { "type": "flip",     "cell": <int>, "reason": "…" },',
+    '        { "type": "override",  "cell": <int>, "airborne": <bool>, "reason": "…" },',
+    '        { "type": "regen",    "cell": <int>, "reason": "…" }',
     "      ],",
     '      "ok_cells": [<int>, …],',
     '      "notes": "free-text — discarded after logging"',
@@ -550,7 +620,7 @@ export function buildSheetEvalPrompt({ assetId, cells, measurements, sheetPath, 
     "</cells>",
     "",
     "<output_constraints>",
-    "Respond with ONE JSON object. NO commentary. NO markdown fences. The first character of your response MUST be `{`. `relative_size` must be a positive number in [0.3, 1.8]. Emit one action per OUTLIER cell at minimum.",
+    "Respond with ONE JSON object. NO commentary. NO markdown fences. The first character of your response MUST be `{`. Emit only `flip` / `override(airborne)` / `regen` — never a size/`rescale` action (cell size is deterministic).",
     "</output_constraints>",
   ].join("\n");
 }
@@ -593,6 +663,7 @@ export function parseSheetEvalResponse(text) {
         if (a.target_fill !== undefined) out.target_fill = Number(a.target_fill);
         if (a.padding_px !== undefined) out.padding_px = Number.parseInt(a.padding_px, 10);
         if (a.direction !== undefined) out.direction = a.direction;
+        if (typeof a.airborne === "boolean") out.airborne = a.airborne;
       }
       return Number.isInteger(out.cell) && out.cell >= 0 ? out : null;
     })
@@ -679,11 +750,13 @@ function heuristicSheetActionsPerGroup({ measurements, cells, sheetDims, options
     // factor too. (See codex-asset-generation-loop.md §5.6 rescale
     // semantics.)
     let factorBodyH = null;
-    const cellBodyBbox = measurementByIndex(measurements, b.index)?.bodyBbox;
-    if (!bypassDamping && g?.medianBodyH && cellBodyBbox?.h > 0
+    // PERCEIVED size (diagonal blended with mass) — same metric the
+    // baseline flags on and the assembler scales on.
+    const cellPerceived = b.perceived || 0;
+    if (!bypassDamping && g?.medianBodyDiag && cellPerceived > 0
         && (b.outlierReasons.includes("small-body-h") || b.outlierReasons.includes("large-body-h"))) {
-      factorBodyH = g.medianBodyH / cellBodyBbox.h;
-      reasonParts.push(`bodyBbox.h=${cellBodyBbox.h} is ${(cellBodyBbox.h / g.medianBodyH * 100).toFixed(0)}% of ${b.group} median body-h ${g.medianBodyH} (scale factor median/cell=${factorBodyH.toFixed(3)})`);
+      factorBodyH = g.medianBodyDiag / cellPerceived;
+      reasonParts.push(`body-size=${cellPerceived.toFixed(0)} is ${(cellPerceived / g.medianBodyDiag * 100).toFixed(0)}% of ${b.group} median body-size ${g.medianBodyDiag.toFixed(0)} (scale factor median/cell=${factorBodyH.toFixed(3)})`);
     }
     // SECONDARY rescale: AREA-based. Catches catastrophic small-wolf
     // renders body-h would miss when both width and height are
@@ -1000,141 +1073,16 @@ export function parseAnimationFlowResponse(text) {
   };
 }
 
-// Probe codex's image-input capability ONCE per (codex binary version),
-// cache the result. Returns "image" if `codex exec --image=<png>` is
-// supported, "base64" otherwise. The cache stores the codex version
-// alongside the capability so upgrading the codex binary naturally
-// invalidates the cache.
-async function detectCodexVisionCapability({ codexBin }) {
-  const binPath = codexBin || "codex";
-  // Read codex --version FIRST so we can compare against the cache.
-  const versionProbe = spawnSync(binPath, ["--version"], {
-    encoding: "utf8",
-    timeout: 10 * 1000,
-  });
-  const codexVersion = versionProbe.status === 0
-    ? (versionProbe.stdout || versionProbe.stderr || "").trim().slice(0, 200)
-    : "(unknown)";
-
-  // Cache hit when version matches.
-  try {
-    const cached = JSON.parse(await fs.readFile(CODEX_VISION_CAP_CACHE, "utf8"));
-    if ((cached.capability === "image" || cached.capability === "base64")
-        && cached.codexVersion === codexVersion) {
-      return cached.capability;
-    }
-  } catch {
-    // cache miss / parse error / version mismatch — fall through to re-probe
-  }
-
-  // Probe: ask `codex exec --help` and grep stdout + stderr for an
-  // image input flag. Match `-i,` short form OR any `--image|--attach|
-  // --vision` long form. Some codex versions print to stderr.
-  const probe = spawnSync(binPath, ["exec", "--help"], {
-    encoding: "utf8",
-    timeout: 10 * 1000,
-  });
-  const combined = `${probe.stdout || ""}\n${probe.stderr || ""}`;
-  const capability = (probe.status === 0 && /(^|\s)-i,?\s|--image\b|--attach\b|--vision\b/i.test(combined))
-    ? "image"
-    : "base64";
-
-  try {
-    await fs.mkdir(path.dirname(CODEX_VISION_CAP_CACHE), { recursive: true });
-    await fs.writeFile(
-      CODEX_VISION_CAP_CACHE,
-      `${JSON.stringify({ capability, codexVersion, probedAt: new Date().toISOString() }, null, 2)}\n`,
-      "utf8",
-    );
-  } catch {
-    // best-effort cache; if write fails, just re-probe next time
-  }
-  return capability;
+// Legacy single-backend export. As of 2026-05-28 the codex
+// invocation lives in scripts/lib/evaluator/codex.mjs and is one of
+// several CLI-only backends behind scripts/lib/evaluator/index.mjs
+// (claude / codex / gemini / opencode / heuristic). This export is
+// a thin shim so any caller importing { evalSheetWithCodex } from
+// this module keeps working — new code should call `evaluateImage`
+// from the dispatcher directly so it picks up the --evaluator-agent
+// routing.
+export async function evalSheetWithCodex({ promptText, sheetPath, codexBin, sandbox, bypassApprovals, timeoutSeconds }) {
+  const { evaluateImage } = await import("./evaluator/codex.mjs");
+  return evaluateImage({ promptText, imagePath: sheetPath, codexBin, sandbox, bypassApprovals, timeoutSeconds });
 }
 
-// Spawn codex exec with the prompt (and image as input).
-//
-// Returns a STRUCTURED RESULT (not just text) so callers can
-// distinguish:
-//   - { ok: true,  rawText, capability }                    success
-//   - { ok: false, reason, exitStatus, stderrTail, capability } timeout / spawn error / non-zero exit
-//
-// `sandbox` defaults to "read-only" — the eval is read-only by design
-// (we don't want codex writing files; the action JSON gets applied via
-// our existing CLI). `bypassApprovals` mirrors the codex driver flag.
-export async function evalSheetWithCodex({
-  promptText,
-  sheetPath,
-  codexBin = "codex",
-  sandbox = "read-only",
-  bypassApprovals = false,
-  timeoutSeconds = 240,
-}) {
-  if (!promptText) throw new Error("evalSheetWithCodex: promptText is required");
-  if (!sheetPath) throw new Error("evalSheetWithCodex: sheetPath is required");
-  const capability = await detectCodexVisionCapability({ codexBin });
-
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "sheet-vision-"));
-  const lastMessagePath = path.join(tmpDir, "last.txt");
-  try {
-    const args = [
-      "exec",
-      "--cd", repoRoot,
-      "--ephemeral",
-      "--json",
-      "-s", sandbox,
-      "-o", lastMessagePath,
-      "--skip-git-repo-check",
-    ];
-    if (bypassApprovals) args.push("--dangerously-bypass-approvals-and-sandbox");
-    if (capability === "image") {
-      // codex 0.129.0 uses `-i / --image <FILE>...`.
-      args.push("-i", sheetPath);
-    }
-    args.push("-");
-    let input = promptText;
-    if (capability === "base64") {
-      // Fallback: embed the PNG as a base64 data URL inside the prompt.
-      // Slow + lossy; only used when the codex binary doesn't support
-      // a proper image attachment.
-      const png = await fs.readFile(sheetPath);
-      const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
-      input = `${promptText}\n\n<sheet_image_base64_data_url>\n${dataUrl}\n</sheet_image_base64_data_url>\n`;
-    }
-    const r = spawnSync(codexBin, args, {
-      encoding: "utf8",
-      input,
-      timeout: timeoutSeconds * 1000,
-    });
-    if (r.error && r.error.code === "ETIMEDOUT") {
-      return { ok: false, reason: `codex exec timed out after ${timeoutSeconds}s`, exitStatus: null, stderrTail: tailText(r.stderr), capability };
-    }
-    if (r.status !== 0) {
-      return {
-        ok: false,
-        reason: `codex exec exited ${r.status}`,
-        exitStatus: r.status,
-        stderrTail: tailText(r.stderr),
-        capability,
-      };
-    }
-    let rawText;
-    try {
-      rawText = await fs.readFile(lastMessagePath, "utf8");
-    } catch (e) {
-      return { ok: false, reason: `failed to read last-message: ${e.message}`, exitStatus: r.status, stderrTail: tailText(r.stderr), capability };
-    }
-    if (!rawText || rawText.trim().length === 0) {
-      return { ok: false, reason: "codex returned empty last-message", exitStatus: r.status, stderrTail: tailText(r.stderr), capability };
-    }
-    return { ok: true, rawText, capability };
-  } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true });
-  }
-}
-
-function tailText(s, maxBytes = 4096) {
-  if (typeof s !== "string") return "";
-  if (s.length <= maxBytes) return s;
-  return `…[truncated]…\n${s.slice(-maxBytes)}`;
-}

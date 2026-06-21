@@ -7,10 +7,14 @@ description: >-
   "assets:assemble", "assets:done", "assets:seed-template",
   "assets:eval-sheet", "creature sprite", "Emberwild assets",
   "4-group flow", "chroma-key strip", "sheet-qc", "STUCK: <id>",
-  "FAIL: <id>". Enforces the manifest-driven loop, seeded-reference
-  workflow, 4-group / 3-poses-per-call rule, post-assembly sheet-QC
-  (`assets:eval-sheet` + responsive-cell re-assembly), sequential
-  `assets:done` calls, and ledger / restricted-file invariants.
+  "FAIL: <id>", "assets:generate-pack", "generate a pack",
+  "regenerate pack", "new approach", ".new_approach". Enforces the
+  manifest-driven loop, the new-approach generator
+  (`assets:generate-pack`, canonical for full creature animation sets),
+  the seeded-reference codex workflow, 4-group / 3-poses-per-call rule,
+  post-assembly sheet-QC (`assets:eval-sheet` + responsive-cell
+  re-assembly), sequential `assets:done` calls, and ledger /
+  restricted-file invariants.
 ---
 
 # Codex Asset-Generation Loop
@@ -21,6 +25,24 @@ dimension table, strip prompts, retry prompts) lives in
 [`docs/planning/codex-asset-generation-loop.md`](../../../docs/planning/codex-asset-generation-loop.md).
 This file encodes the entry conditions, ordering, guardrails, and
 anti-cheat rules — not a duplicate of the prompt itself.
+
+> **Two front-ends, one back-end — pick the right one.** To generate
+> or regenerate a creature's **full animation set**, the canonical path
+> is now the **new approach** `npm run assets:generate-pack` (one
+> reference + per-animation rows on a common scale-normalized body,
+> ~6 `image_gen` calls/creature; see
+> [`docs/planning/new-approach-integration.md`](../../../docs/planning/new-approach-integration.md)).
+> The **codex 4-group loop** documented throughout the rest of this
+> skill (`assets:codex-loop`) is the predecessor — use it for one-off
+> debugging and as the reference for the **shared back-end**
+> (`assets:assemble`, sheet-QC, dynamic chroma, override-cell, ledger
+> / contract gates) that both front-ends drive. Caveat: the new
+> approach's generator lives in the **local-only, git-ignored
+> `.new_approach/` scratch dir** (not committed), so
+> `assets:generate-pack` only runs where that dir already exists; on a
+> fresh clone it fails until `.new_approach/scripts/` is restored
+> (promotion into `scripts/` is the tracked follow-up). The generated
+> pack files it has already produced are committed and self-contained.
 
 Use this skill when:
 - the user asks to run, resume, or supervise the asset loop
@@ -56,7 +78,9 @@ canonical overview doc:
 - **AI agents**: load the `.md` on-demand with `Read` when you need
   the system map. NOT loaded by default with the skill (saves tokens).
 
-**One-line summary**: the operator runs `npm run assets:codex-loop`,
+**One-line summary** (codex predecessor; the new approach
+`assets:generate-pack` reuses the same assemble + QC + ledger
+back-end): the operator runs `npm run assets:codex-loop`,
 which spawns one `codex exec` per unit. Codex generates 4 group
 strips via `image_gen`, chroma-keys them, calls
 `assets:assemble --groups=...` to composite, runs the per-group QC
@@ -82,17 +106,21 @@ clean for piping into `jq` or shell capture.
 | `npm run --silent assets:validate -- <id>` | Dims / alpha / size check; exit 1 on failure | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `npm run --silent assets:done -- <id>` | Mark done in `mvp-asset-progress.json` | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `npm run --silent assets:status` | Overall progress one-liner | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
-| `npm run --silent assets:assemble -- <id> --groups=1=g1.png,2=g2.png,3=g3.png,4=g4.png ...` | **Current (4-group flow):** assemble hi-Q master sheet + auto-downscale runtime sheet + animset emission. Requires a sibling `<id>:hiq` manifest entry. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
+| `npm run assets:generate-pack -- --pack <id> [--unit <id>] [--limit <n>] [--dry-run] [--no-generate] [--force-generate] [--chroma <green\|magenta>]` | **New approach — canonical creature generation.** For each pending `unit:<id>:sprite` in the pack: synthesize `.new_approach/creatures/<slug>/description.md` from the manifest `_subject`/`_desc` → run the template-transfer generator (`run_creature_pipeline.sh`, ~6 `image_gen` calls) → transcode to pack format (`to_pack.py`) → `assets:validate` → `assets:done` the 4 ids (reference, sprite, sprite:hiq, animset). Resumable (skips a unit whose `export/` exists unless `--force-generate`). **Requires a local `.new_approach/` scratch dir — git-ignored, not in the repo.** Outputs feed the same assemble/manifest/ledger/contract back-end. See [`new-approach-integration.md`](../../../docs/planning/new-approach-integration.md). | [`scripts/assets-generate-pack.mjs`](../../../scripts/assets-generate-pack.mjs) |
+| `npm run --silent assets:assemble -- <id> --groups=1=g1.png,2=g2.png,3=g3.png,4=g4.png ...` | **Current (4-group flow):** assemble hi-Q master sheet + auto-downscale runtime sheet + animset emission. Requires a sibling `<id>:hiq` manifest entry. **Strip-resolution normalization (2026-05-29):** any input strip whose height ≠ 362 px is first resized to 362 px (aspect preserved) so mixed 1×/2× strips can't poison the cross-cell torso-mass median; on by default, opt out with `--no-strip-normalize`. **Per-group scale calibration (2026-05-30):** because each phase is a separate `image_gen` call, a whole GROUP can drift in absolute scale; before the per-frame torso-mass clamp the assembler aligns each group's median torso to the cross-group reference (factor applied to the clamp comparison then divided back out → no-op for in-band cells, rescues only out-of-band groups that would otherwise pin at the 1.30× ceiling and render ~1.5× too big). Logged `[group-calibrate]`; opt out with `--no-group-scale-calibrate` (must call `node scripts/assets.mjs` directly — npm eats `--no-*` flags). **Interior-hole repair (2026-05-31):** before measurement + compositing each strip is scanned for TRUE interior holes (transparent pixels fully ENCLOSED by body — the chroma-key "transparent head / streak" casualty where iridescent fur drifted into the key's fuzz radius and got erased) and grassfire-inpainted from neighbouring body. Chroma- AND creature-agnostic — the PRIMARY extraction fix for multi-hue subjects where no single key colour is collision-free (auroral hound idle: 4–7 % of the torso punched out by GREEN, fully repaired). Border-connected gaps (legs, concavities) preserved. Logged `[hole-fill]`; opt out with `--no-hole-fill`. **Intra-phase height-equalize (2026-06-01):** torso-mass scaling keeps the BODY constant but lets a pose's silhouette HEIGHT vary, so a head-raised idle frame reads taller/bigger than its siblings even at equal torso. Within each LOOP phase (idle, locomotion — NOT one-shot combat/death, whose frames have intentional height progression like a strike lunge or a recoil→fall→lie collapse, so equalizing them would flatten the animation and wrongly shrink the death-strip recoil that the HIT sequence reuses), any cell whose torso-scaled silhouette HEIGHT exceeds the group median by >10 % is SHRUNK toward it (shrink-only, capped at 0.80×, SKIPS airborne frames so a flight lift survives; cross-PHASE standing-vs-lying differences are kept). Fixes the residual "idle frame 3 bigger" that mass-equalization can't (auroral idle cell 2 height 92→81 px) and works on existing strips via re-assembly. Logged `[height-equalize]`; opt out with `--no-height-equalize`. **Fill-the-cell scale (2026-06-01):** the render scale sizes the creature so its LARGEST pose's full silhouette fills ~88 % of its AUTHORED cell, measured along that pose's max-axis (a WIDE creature fills the cell WIDTH, a TALL one the HEIGHT). Replaces the old anchor on the generic role-default cell, which left EVERY creature at ~50 % of its (larger) per-asset cell — wasted padding, units read small (phoenix idle 47→59 %, move 66→82 %; wolf move ~63→87 %). Escalator-proof: the target is derived from FIXED inputs (the content's max full/torso ratio + the manifest cell), so the largest pose lands <100 % and the responsive-cell grow never fires — avoiding the runaway "anchor on the current cell → wings overflow → cell grows → sync persists → grows more" loop. Compact poses (folded-wing idle) still fill a bit less = genuine wings-room. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `npm run --silent assets:assemble -- <id> --candidates-a=... --candidates-b=... ...` | **Legacy (K=2 two-strip flow):** kept for backward compat / debugging. Single-output, no hi-Q. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
-| `npm run --silent assets:seed-template -- --reference=<png> --type=<...> --chroma=<color> --cells=3 --out-dir=<dir>` | Build seeded sprite-strip template. `--cells=3` emits a 1086×362 template — one strip per animation phase (chroma-tinted frame layout v4, 2026-05-23). Solid chroma rectangle with a thin (4-px) chroma-tinted frame outline around each cell's 272×272 safe zone; reference creatures composited centered inside each framed safe zone (~75% cell area). Frame color sits inside the chroma-key kill zone so chroma-key removes both chroma and frame in one pass — no flatten step. **`--chroma=<color>` is manifest-locked: read it from the `Chroma profile:` line in `assets:prompt` output (default `green` per pack `_defaults._chroma`); see [`docs/planning/asset-template-system.md`](../../../docs/planning/asset-template-system.md).** | [`scripts/seed-sprite-template.mjs`](../../../scripts/seed-sprite-template.mjs) |
+| `npm run --silent assets:seed-template -- --reference=<png> --type=<...> --chroma=<color> --cells=3 --out-dir=<dir>` | Build seeded sprite-strip template. `--cells=3` emits a 1086×362 template — one strip per animation phase (chroma-tinted dashed-frame layout v5, 2026-05-27). Solid chroma rectangle with a thin (4-px) **dashed** chroma-tinted frame outline around each cell's 272×272 safe zone; reference creatures composited centered inside each framed safe zone (~75% cell area). Frame color sits inside the chroma-key kill zone so chroma-key removes both chroma and frame in one pass — no flatten step. The v5 dash pattern (12-px dash, 6-px gap) is a stronger "layout guide, not a border" visual signal than v4's solid outline — drove the change: auroral_hound 2026-05-27 produced gray rectangles at the v4 frame positions (the AI substituted solid green guides with neutral gray, which the chroma-key step cannot remove). **`--chroma=<color>` is manifest-locked: read it from the `Chroma profile:` line in `assets:prompt` output (default `green` per pack `_defaults._chroma`); see [`docs/planning/asset-template-system.md`](../../../docs/planning/asset-template-system.md).** | [`scripts/seed-sprite-template.mjs`](../../../scripts/seed-sprite-template.mjs) |
 | `npm run --silent assets:pick-poses -- ...` | Contour-aware K=2 picker. **Not used by the 4-group flow** (single-shot per group). Retained for legacy/debug. | [`scripts/pick-poses.mjs`](../../../scripts/pick-poses.mjs) |
 | `node scripts/assets.mjs eval-animation <strip> --group=<name> [--cells=<N>] [--facing=left\|right] [--json]` | Heuristic animation evaluator: direction-consistency (head-end heuristic), walk-cycle alternation (locomotion only), attack progression (combat only), pose anatomy variance. Emits diagnostic JSON + debug bundle under `.tmp/debug/assets-eval-animation/<label>-<ts>/`. Exit 1 on flags. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `node scripts/assets.mjs flip-cell <strip> --cell=<i> --out=<dst> [--cells=<N>]` | Mirror a single cell horizontally. Used by the QC loop to fix direction mismatches without regenerating the whole strip. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `node scripts/assets.mjs override-cell <asset-id> --cell=<i> [--target-fill=<f>] [--multiply-target-fill=<factor>] [--padding-px=<n>] [--direction=left\|right]` | Append/update a per-cell override on the asset's `_painted_cells_overrides` map in the manifest. Per-asset overrides win over the shared painted_cells template. `--target-fill` upper bound is **1.5** (raised from 1.0) so the vision QC can enlarge under-sized cells; `--multiply-target-fill=<f>` reads the current effective target_fill and multiplies (used by the sheet-QC `rescale` action). | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
-| `node scripts/assets.mjs eval-sheet <asset-id> [--sheet=<path>] [--check-animation-flow] [--fallback=heuristic\|none\|always] [--codex-bin=<>] [--dry-prompt] [--json] [--no-debug-bundle] [--out=<json>]` | **Vision-LLM + heuristic** QC pass over an ALREADY-ASSEMBLED sheet (Phase 4b). Per cell: measures bbox + silhouette AREA + **bodyBbox** (bbox after eroding thin extensions — sword blades, bowstrings — the primary character-scale signal, robust to weapon poses). Per group: medians for body-bbox / area / bbox / aspect. Sends the sheet image + measurements + per-group medians + per-phase animation rules to Codex; the prompt explicitly teaches that body-bbox is the primary scale signal. Merges with deterministic per-group heuristic (body-h outliers with phase-aware bounds + area outliers + cell-overflow). Parses `rescale` / `flip` / `override` / `regen` actions. `--check-animation-flow` adds a per-phase 3-cell strip review pass (one extra codex call per phase). `--fallback=always` (the driver's default) unions vision + heuristic; vision wins on overlapping cells. Debug bundle under `.tmp/<unit-dir>/debug/sheet-eval-<ts>/`. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
+| `node scripts/assets.mjs override-cell <asset-id> --cell=<i> --clear` / `--clear-all` | **Sanctioned override reset (2026-05-29).** `--clear` drops one cell's override (and deletes the now-empty map); `--clear-all` wipes the whole `_painted_cells_overrides` map. Use this to recover from runaway `target_fill` pollution instead of hand-editing the restricted manifest. Rejects any update flag (`--target-fill`, etc.) and `--clear` without `--cell` (exit 2). | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
+| `node scripts/assets.mjs resolve-chroma <asset-id> --chroma=<name> --reason=<text> [--unit-work=<dir>] [--persist-chroma] [--swap-count=<n>] [--json]` | **Dynamic chroma resolution** (2026-05-28). Persists a chroma choice for a UNIT. Always writes `<unit-work>/chroma.json` sidecar; with `--persist-chroma`, also writes back `_chroma` on every asset of the unit in the manifest (atomic full-JSON rewrite, mirrors `override-cell` semantics). The driver's auto-chroma loop calls this automatically when the empirical re-check on a generated reference detects a chroma collision (see § 5.7). | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
+| `node scripts/assets.mjs eval-sheet <asset-id> [--sheet=<path>] [--check-animation-flow] [--fallback=heuristic\|none\|always] [--codex-bin=<>] [--dry-prompt] [--json] [--no-debug-bundle] [--out=<json>]` | **Vision-LLM + heuristic** QC pass over an ALREADY-ASSEMBLED sheet (Phase 4b). Per cell: measures **torso MASS** (eroded opaque-pixel count — the pose-invariant PERCEIVED-SIZE signal; wings/tails/fur erode away) plus bbox/bodyBbox/area for reporting. Per group: median perceived size. Sends the sheet image + measurements + medians + per-phase rules to the vision LLM, which is the AUTHORITATIVE size judge (compare bodies by EYE, ignore appendages; set per-frame `airborne` for fully-aloft frames, GROUNDED incl. all movement by default). Merges with the deterministic per-group heuristic (perceived-size outliers with tight pose-invariant bounds + cell-overflow; area is fallback-only). Parses `rescale` / `flip` / `override` / `regen` actions. `--check-animation-flow` adds a per-phase 3-cell strip review pass (one extra codex call per phase). `--fallback=always` (the driver's default) unions vision + heuristic; vision wins on overlapping cells. Debug bundle under `.tmp/<unit-dir>/debug/sheet-eval-<ts>/`. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `node scripts/assets.mjs assemble … --responsive-cell [--no-manifest-sync] [--no-body-anchor]` | Let assemble grow/shrink the cell/sheet dim to fit enlarged poses (`target_fill > 1`) or shrink back to role default when over-bumps are reverted (**bidirectional** as of 2026-05-26 v3 — no more monotonic ratcheting). Cell dim rounded to multiples of 16; **non-square is allowed** (e.g. runtime 128×96 ↔ hi-Q 256×192 → ratios 2× / 2× pass validation). The pose-scale anchors on the **role-default** hi-Q cellMin, NOT the grown cell, so `target_fill > 1` produces a bigger cell with the character at its desired enlargement — without this anchor, growth was an infinite escalator. Manifest `_dim`/`_cell_dim` and animset.json `frameSize` sync in lockstep unless `--no-manifest-sync` is set. **`--body-anchor` is auto-ON with `--responsive-cell`** (2026-05-26 v4): the per-cell composite anchors on the body-bbox center (post-erosion) instead of the bbox center, so the character body stays at a fixed x across frames — eliminating the few-pixel horizontal "wobble" that bbox-center caused on poses with extended weapons. Pass `--no-body-anchor` for the legacy single-chain magick path. | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `node scripts/assets.mjs regen-group <asset-id> --group=<name> [--dry-run]` | Print the codex-driver invocation that re-renders ONE group strip via `--only-group=<phase>`. Manual fallback when auto-regen is disabled; the driver now spawns this automatically when sheet-QC emits `regen` actions (see § 10 `--auto-regen`). | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
 | `node scripts/assets.mjs qc-group <asset-id> --group=<name> --strip=<path> [--cells=<N>] [--facing=left\|right] [--max-retries=<N>] [--json]` | Per-group QC loop: `eval-animation` → `autoDecide` → `flip-cell` / `override-cell` (regen is operator-resolved) → re-eval. Debug bundle at `.tmp/debug/qc-loop/<asset>-<group>-<ts>/`. The codex driver invokes this automatically after each sprite session (disable with `--skip-qc`). | [`scripts/assets.mjs`](../../../scripts/assets.mjs) |
+| `npm run --silent assets:declean-frame-leak -- --in=<png> [--out=<png>\|--in-place] --cells=<N>` | Post-chroma-key scrubber for leftover frame-guide pixels (gray rectangles + soft-matte halo at the v4/v5 cell-frame positions). Runs deterministically — reads `LAYOUT` / `CELL_FRAME_THICKNESS` / `POSE_TARGET_FILL` from `seed-sprite-template.mjs` and scales bands to the strip width. Kills opaque-but-low-saturation pixels (re-painted gray frames) AND low-alpha pixels (soft-matte halo) **inside the narrow band region only** — character pixels outside the band are untouched. Idempotent. The codex driver runs this on every group strip after the session exits (gated by `--auto-declean-frames`, default ON). | [`scripts/declean-frame-leak.mjs`](../../../scripts/declean-frame-leak.mjs) |
 
 The manifest is at
 [`docs/planning/mvp-asset-deliverables.json`](../../../docs/planning/mvp-asset-deliverables.json);
@@ -158,7 +186,7 @@ and contact-sheet review pass live in
 ## 3. Per-unit scratch folder layout
 
 ```
-$WORK/                                   # .tmp/<YYYYMMDD>/ — one root per day
+$WORK/                                   # .tmp/<YYYYMMDD_HHMMSS>/ — one root per driver run (time suffix added 2026-05-27 so same-day re-runs don't clobber prior strips)
 ├── <unit_slug>/                         # one folder per unit, shared by all its assets
 │   ├── reference-raw.png                # raw image_gen output for :reference
 │   ├── reference-alpha.png              # chroma-keyed cutout (mirrors the pack file)
@@ -306,11 +334,16 @@ need an out-of-scope per-frame IP-Adapter pipeline). The pipeline is:
      frame share one chroma-key kill zone, so chroma-key alone
      removes both. Pipeline is identical to the reference-image
      pipeline.
-9. Quick visual verify: dims 1086×362 (±20), 3 distinct characters
-   centered inside the 272×272 safe-zone boxes (which were at
-   cell offsets x = 45 / 407 / 769 in the template, but the frame
-   itself is now keyed out so look at character positions), none
-   crossing the conceptual cell boundaries at x = 362 / 724.
+9. Quick visual verify: 3 distinct characters centered inside the
+   272×272 safe-zone boxes (which were at cell offsets x = 45 / 407
+   / 769 in the template, but the frame itself is now keyed out so
+   look at character positions), none crossing the conceptual cell
+   boundaries. The strip is usually 1086×362 but `image_gen` often
+   returns an integer multiple (commonly 2172×724 at 2×) — that is
+   fine and needs **no** hand-downscale; `assets:assemble`
+   deterministically normalizes any strip whose height ≠ 362 px back
+   to 362 px (aspect preserved) before measuring (§ step 11). Judge
+   by character placement, not exact pixel dims.
 10. Repeat steps 6-9 for groups 2 (locomotion, cells 3-5), 3 (combat,
     cells 6-8), and 4 (death, cells 9-11). Reload the same
     seeded-template + reference-alpha before EACH group's call —
@@ -331,11 +364,18 @@ need an out-of-scope per-frame IP-Adapter pipeline). The pipeline is:
     advisory lines** — that's what burned 40 min of session time in
     the pre-2026-05-25 prompt.
 11. `assets:assemble <id> --groups=1=group-1-idle.png,2=group-2-locomotion.png,3=group-3-combat.png,4=group-4-death.png`.
-    The assembler reads the runtime asset's `:hiq` sibling from the
-    manifest to determine hi-Q cell size, slices each group into
-    cells, and **per-cell normalizes** each cell to a consistent
-    bbox height (default 92 % of the hi-Q cell height; per-pose
-    `target_fill` overrides honored from `painted_cells`).
+    **Strip-resolution normalization (2026-05-29):** before anything
+    else, the assembler resizes any input strip whose height ≠ 362 px
+    back to 362 px (aspect preserved), so mixed 1×/2× strips can no
+    longer poison the cross-cell torso-mass median (the bug that
+    produced runaway `target_fill` overrides — giants next to specks).
+    On by default; opt out with `--no-strip-normalize`. This makes a
+    hand-downscale step unnecessary. Then it reads the runtime asset's
+    `:hiq` sibling from the manifest to determine hi-Q cell size,
+    slices each group into cells, and **per-cell normalizes** each
+    cell to a consistent bbox height (default 92 % of the hi-Q cell
+    height; per-pose `target_fill` overrides honored from
+    `painted_cells`).
     Composites the hi-Q master sheet, then magick-downscales to the
     runtime sheet at a uniform integer ratio (e.g. 2×). Both files
     are validated automatically; the uniform-downscale invariant in
@@ -440,38 +480,87 @@ node scripts/assets.mjs qc-group unit:<slug>:sprite \
 After the per-group QC accepts all 4 strips and `assets:assemble` writes
 the final sheet, the driver runs a **post-assembly review loop** that
 iterates until the sheet converges (0 actions) or hits `--sheet-qc-max-
-rounds`. Three layers feed the loop:
+rounds`.
+
+**Evaluator-agent routing (2026-05-28).** Every vision-LLM call in
+this loop (and in the animation-flow pass below) routes through
+[`scripts/lib/evaluator/index.mjs`](../../../scripts/lib/evaluator/index.mjs)'s
+`evaluateImage` dispatcher. **All backends are CLI-only** — direct
+HTTP API calls are forbidden (see § 6.A). Backends:
+
+| Agent | Bin | Default model | When |
+|---|---|---|---|
+| `claude` (default) | `claude` (Claude Code headless via `claude -p`) | `claude-opus-4-7` | best vision; default |
+| `codex` | `codex` (OpenAI Codex CLI — `codex exec`) | n/a | use when claude unavailable, or for codex-stub tests |
+| `gemini` | `gemini` (Google Gemini CLI — `gemini -p`) | `gemini-2.5-pro` | use when claude/codex quotas exhausted; cheaper flash variants available via `--evaluator-model=flash` |
+| `opencode` | `opencode` (OpenCode CLI) | n/a | **stub** — reserved slot for when the OpenCode CLI integration lands |
+| `heuristic` | n/a (pure JS) | n/a | deterministic; wraps `heuristicSheetActions`; always available |
+
+The driver auto-falls-back through the chain when a CLI isn't
+installed (e.g. `claude → codex → gemini → heuristic`) and prints
+`[eval-sheet] evaluator downgrade: …`. The eval-sheet result JSON
+records `evaluatorAgent` + `evaluatorModel` + `evaluatorDowngrade`
+for traceability.
+
+**Per-call agent overrides** (in `scripts/assets.mjs#cmdEvalSheet`):
+
+- `--evaluator-agent=<agent>` — global default for ALL eval calls
+- `--evaluator-model=<opus|sonnet|haiku>` — model alias when agent supports it
+- `--sheet-qc-agent=<agent>` — overrides for the sheet-QC call only
+- `--anim-flow-agent=<agent>` — overrides for the animation-flow call only
+- Env var `EVALUATOR_AGENT=<agent>` — process-wide default (lowest precedence)
+- When `--codex-bin` is explicitly set, the driver defaults
+  `--evaluator-agent=codex` (a custom codex-bin signals "test stub /
+  custom build" intent; honor it unless the operator ALSO passed
+  `--evaluator-agent`).
+
+Three layers feed the loop:
 
 1. **Deterministic heuristic** (`computeSheetBaselines` +
    `heuristicSheetActions` in [scripts/lib/sheet-vision.mjs](../../../scripts/lib/sheet-vision.mjs)).
-   Per cell, three measurements:
-   - **bbox** — full silhouette extent (includes extended weapons/limbs).
-   - **silhouette AREA** — opaque pixel count (secondary scale signal).
-   - **bodyBbox** — bbox AFTER eroding thin extensions
-     (`bodyExtent()` in [scripts/lib/magick-bbox.mjs](../../../scripts/lib/magick-bbox.mjs)).
-     Sword blades, bowstrings, arrow tips peel off. `bodyBbox.h` is
-     the **primary character-scale signal**: tracks "perceived
-     character height" without false-firing on extended weapons.
-   Per group: medians for body-bbox + area + bbox + aspect. Flags:
-   - `small-body-h` / `large-body-h`: bodyBbox.h outside phase-aware
-     bounds × `group_median_bodyBbox.h`. Phase bounds: idle 0.90/1.12
-     (standing peers should match tightly), locomotion 0.78/1.30
-     (passing pose is lower), combat 0.70/1.40 (contact pose is lower),
-     death 0.25/1.70 (progressive collapse → lying flat is naturally
-     compact). Rescale factor = `group_median_bodyBbox.h / cell.bodyBbox.h`.
-   - `small-area` / `large-area`: area outside `[0.65, 1.50] ×
-     group_median_area`. Catastrophic-only fallback when body-h doesn't
-     fire; body-h takes precedence on overlap.
-   - `overflow-w` / `overflow-h`: bbox extends past `0.92 × cell_dim`
-     (hard constraint; forced shrink, bypasses damping).
-   Aspect ratio is REPORTED to the LLM but NOT flagged by the heuristic.
-2. **Vision LLM** (`buildSheetEvalPrompt` + codex call). Receives the
-   sheet image + per-cell measurements (full bbox, body bbox, area,
-   aspect, body aspect) + per-group medians (incl. `medianBodyH`) +
-   outlier flags + per-phase animation-flow rules. The prompt
-   explicitly teaches the model that body-bbox is the primary scale
-   signal and that multiplying `target_fill` by F scales `bodyBbox.h`
-   by F. Returns `rescale` / `flip` / `override` / `regen` actions.
+   Per cell, the size signal is **PERCEIVED SIZE = torso MASS**: the
+   opaque pixel count AFTER eroding thin extensions (`bodyMass()` in
+   [scripts/lib/magick-bbox.mjs](../../../scripts/lib/magick-bbox.mjs)),
+   expressed as an equivalent diameter. Wings, tails, fur and
+   outstretched limbs erode away, so the metric tracks the creature's
+   core regardless of pose — a crouch/lunge/spread-wing frame is NOT
+   mis-sized by its appendages. The SAME metric anchors the assembler
+   (`perceivedBodyMeasure` in [scripts/assets.mjs](../../../scripts/assets.mjs)),
+   so the QC never fights the scaler. (`bbox`/`bodyBbox`/`area` are still
+   measured and reported to the LLM, but are NOT the primary size signal.)
+   Per group: median perceived size. Flags:
+   - `small-body-h` / `large-body-h`: perceived size outside phase-aware
+     bounds × group median. Because the metric is pose-invariant the
+     bounds are TIGHT every phase (idle 0.90/1.12, locomotion 0.85/1.18,
+     combat 0.84/1.20, death 0.82/1.20). Rescale factor =
+     `group_median_perceived / cell_perceived`.
+   - `small-area` / `large-area`: FALLBACK only — fires when torso mass
+     can't be measured (a too-thin pose erodes to nothing). A flat/lying
+     pose legitimately has low area and must NOT be flagged.
+   - `overflow-w` / `overflow-h`: bbox past `0.92 × cell_dim` (hard
+     constraint; forced shrink, bypasses damping).
+   **Known limit:** torso mass equalizes the common case but cannot
+   distinguish a "puffed"/splayed body (big bbox, normal mass → reads
+   large) from a spread-wing crouch (big bbox, normal mass → reads
+   fine). That perceptual call is the vision LLM's job (below).
+2. **Vision LLM** (`buildSheetEvalPrompt` + codex call) — the
+   AUTHORITATIVE size judge. Receives the sheet image + measurements +
+   per-group medians + flags + per-phase rules. The prompt tells the
+   model to judge size with its EYES, comparing the creature's BODY/torso
+   across all frames, IGNORING wing/tail/fur/limb spread; the deterministic
+   `body-size` number is a HINT, not authoritative (a puffed body reads
+   larger at the same mass). It also sets per-frame VERTICAL anchoring via
+   the `airborne` flag on an `override` action: GROUNDED by default —
+   including ALL locomotion/movement (creatures move on their legs, even
+   a bird), idle, and lying. `airborne: true` for frames off the ground
+   with NO foot planted flat: sustained flight / leap apex / dive; a
+   WINGED creature mid-strike with wings in an active beat (combat
+   contact); or feet OBSCURED by an effect (flame/dust/motes) with no
+   visible ground line (do NOT assume a hidden planted foot — if the
+   wings are active, read it as airborne). The flow has NO landing phase
+   (idle/locomotion/combat/death) — do NOT downgrade a winged strike to
+   grounded by calling it a "landing". Returns `rescale` / `flip` /
+   `override` / `regen` actions.
 3. **Animation-flow LLM pass** (opt-in via `--check-animation-flow`).
    Extracts per-phase 3-cell strips from the assembled sheet, sends
    each strip to codex with phase-specific rules (combat-CONTACT must
@@ -663,28 +752,150 @@ node scripts/assets.mjs assemble unit:<slug>:sprite \
    directory is the driver-level wrapper that adds the before/after
    sheets + action results + manifest snapshots.
 
+## 5.7. Dynamic chroma selection (auto-chroma swap loop)
+
+After each unit's reference image is generated, the driver runs an
+**auto-chroma loop** that detects when the chosen chroma color (e.g.
+green) collides with the creature's body palette (e.g. auroral_hound's
+teal pelt — green chroma-key eats teal highlights, leaving holes in
+the silhouette). The loop swaps to a safer chroma and re-runs the unit.
+
+### How it picks
+
+1. **Deterministic pre-pick** at `assets:prompt` time (cheap, no LLM):
+   - `extractHexColorsFromPrompt` scans the prompt for body / accessory
+     / signature hex codes (palette primary + secondary + free-text
+     subject blocks).
+   - `pickChromaProfile` does maximin distance scoring vs the three
+     profiles in [`scripts/seed-sprite-template.mjs#CHROMA_PROFILES`](../../../scripts/seed-sprite-template.mjs):
+     `max over profiles of min RGB-distance over body colors`.
+   - Tie-break to the manifest's `_chroma` within `tieEpsilon=15` RGB.
+   - When the winner's min-distance is `< SAFE_THRESHOLD=200`, the
+     prompt emits a `# Chroma safety: borderline — driver will run
+     empirical re-check on the generated reference` comment so the
+     operator (and the codex driver) know to run the empirical
+     re-check after generation.
+
+2. **Empirical re-check** at the driver level, runs in
+   `runChromaAutoSwap` after the reference image lands:
+   - **Measures the RAW pre-key reference `$UNIT_WORK/reference/raw.png`
+     (rawMode), NOT the post-key `reference-alpha.png` (2026-05-30
+     fix).** Reading the post-key cutout was a BLIND SPOT: the casualty
+     pixels the chroma-key over-extracted (e.g. teal/azure fur adjacent
+     to green) are ALREADY transparent there, so the current chroma's
+     `collisionPx` always read 0 → the loop never swapped (the
+     "transparent head" defect). On the RAW image those casualties are
+     still opaque, so the over-extraction is visible. In rawMode the
+     solid chroma fill is excluded by COLOR (within
+     `backgroundExcludeRadius=32` of the chroma hex) to define the body;
+     legacy alpha-mode (alpha > 50%) is the fallback when no raw exists.
+   - `empiricalRecheck` counts body pixels within `tolerance=80` RGB of
+     each candidate chroma.
+   - Unsafe gate: **absolute** — `collisionPx > 500` AND
+     `fraction > 0.02`. The **relative** gate (`relImprovementFactor=0.5`
+     in the lib) is **DISABLED at the driver level
+     (`relImprovementFactor:0`, 2026-05-31)**: it compared an ALTERNATIVE
+     chroma on an image generated with the CURRENT chroma, where the
+     dominant signal is chroma BLEED (present only for the current
+     colour) — so an alternative always read ~0px and the loop
+     ping-ponged green→magenta→green, burning a codex regen per hop and
+     often landing back on the original colliding colour. Sub-2%
+     "transparent head" casualties are now repaired by the assembler's
+     interior-hole fill (see the `assets:assemble` row) instead of chased
+     by a swap. `suggested` = the lowest-collision profile.
+
+3. **Swap + retry** (cap: `--auto-chroma-max-swaps=2`):
+   - **Oscillation guard (2026-05-31):** the driver NEVER swaps to a
+     chroma already tried this unit (tracked in the sidecar's `tried`
+     list). Each swap regenerates the reference and the recheck measures
+     that fresh (bled) image, so re-trying an abandoned colour just
+     restarts the bounce — when the only suggestion is one already tried,
+     keep the current chroma and let the interior-hole fill repair any
+     residual.
+   - Write `$UNIT_WORK/chroma.json` sidecar `{ chosen, reason,
+     swap_count, candidate_scores, tried }`.
+   - `assets reset` every ledger entry for the unit's visuals
+     (reference + sprite + sprite:hiq + portrait + icon + animset).
+   - Re-spawn the codex session. The driver passes `chromaOverride`
+     into `buildPerUnitPrompt`, which embeds the new chroma value
+     verbatim into the seed-template invocation (`--chroma=magenta`)
+     and adds an explicit `IGNORE the Chroma profile: line in
+     prompt.txt` instruction so codex uses the override.
+   - On the 3rd attempt (swap budget exhausted) the loop accepts the
+     current reference + logs `[chroma] giving up — best-of-3`.
+
+### Sidecar precedence
+
+`scripts/lib/chroma-sidecar.mjs#resolveChromaForAsset` looks up the
+chroma in this order:
+
+1. `<unit-work>/chroma.json` (sidecar — auto-chroma swap result)
+2. `asset._chroma` (per-asset manifest field)
+3. `pack._defaults._chroma` (pack-level default)
+4. `"green"` (ultimate fallback)
+
+The sidecar is per-run scratch in `.tmp/<date>/<slug>/`. To persist a
+chroma resolution back into the manifest, run `assets:resolve-chroma
+unit:<slug>:sprite --chroma=<name> --reason=<text> --persist-chroma`.
+
+### Opt-outs / tuning (driver flags)
+
+- `--no-auto-chroma` — disable the loop entirely. Sessions run with
+  whatever chroma the manifest specifies.
+- `--auto-chroma-max-swaps=<n>` — cap swap attempts per unit
+  (default: 2).
+
+### Debug bundle
+
+The swap log is stashed in the per-unit outcome
+(`outcomes[].chromaSwaps`) and surfaced in
+`run-summary.json#outcomes[].chromaSwaps`. Each swap records:
+`{ swapped, newChroma, swapCount, reason, scoreboard: {green:..., magenta:..., blue:...} }`.
+
 ## 6. Hard prohibitions
 
-**A. Never use the Python CLI fallback.** When running this loop
-inside Codex (or any agent with the built-in `image_gen` tool), all
-image generation must go through `image_gen`. `scripts/image_gen.py`,
-`gpt-image-2`, `gpt-image-1.5`, `generate-batch`, etc. are forbidden
-in this loop — even for transparent-background, multi-variant, or
-specific-pixel-dimension requests. The chroma-key workflow + the
-deterministic post-processing helpers (`remove_chroma_key.py`,
-`sips`, `magick`) are the supported way to get transparency.
+**A. CLI-only AI access. No HTTP API calls, no Python image-gen
+fallback.** Every AI tool in this loop — image generation AND vision
+evaluation — runs as a CLI subprocess (`codex exec`, `claude -p`,
+`gemini -p`, future `opencode -p`). Direct API calls (HTTP to
+`api.openai.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`,
+etc.) are forbidden. `scripts/image_gen.py`, `gpt-image-2`,
+`gpt-image-1.5`, `generate-batch`, and any backend that opens a raw
+HTTP connection to a provider endpoint are out of scope — even for
+transparent-background, multi-variant, or specific-pixel-dimension
+requests.
 
-If the built-in tool fails for a specific asset, log
-`FAIL: <id> — built-in image_gen failed` and move on to the next
-asset. Do not downgrade to the CLI. Do not ask the user for
-`OPENAI_API_KEY` — the built-in tool needs none.
+Rationale: CLI subprocesses respect per-tool auth (`codex login`,
+`claude login`, `gcloud auth`), inherit their own quota / rate-limit
+handling, and stay consistent with the operator's local agent
+environment. Adding an HTTP backend means another API-key surface to
+manage and another integration to maintain.
+
+If the built-in `image_gen` tool inside the Codex session fails for
+a specific asset, log `FAIL: <id> — built-in image_gen failed` and
+move on to the next asset. Do not downgrade to a Python HTTP client.
+Do not ask the user for `OPENAI_API_KEY` — the CLI tools handle auth
+on their own.
+
+New evaluator backends must wrap a CLI (see `scripts/lib/evaluator/`
+for the existing claude/codex/gemini/heuristic shape). An "HTTP API
+backend" PR is automatically out of scope under this rule.
 
 **B. Never edit the manifest or the progress ledger.**
 [`mvp-asset-deliverables.json`](../../../docs/planning/mvp-asset-deliverables.json)
-is read-only. The ledger
+is read-only outside the sanctioned write paths. The ledger
 [`mvp-asset-progress.json`](../../../docs/planning/mvp-asset-progress.json)
 is updated exclusively via `npm run assets:done <id>`. Hand-editing
 either file desyncs the loop's view of pending work from reality.
+
+**Sanctioned manifest-write paths** (the ONLY commands allowed to
+mutate `mvp-asset-deliverables.json` mid-run, all using the same
+read→mutate→atomic-rewrite pattern):
+
+- `assets:override-cell <id> --cell=<i> [--target-fill | --multiply-target-fill | --padding-px | --direction]`
+- `assets:override-cell <id> --cell=<i> --clear` / `assets:override-cell <id> --clear-all` (drops one / all per-cell overrides — the sanctioned recovery from runaway `target_fill` pollution)
+- `assets:resolve-chroma <id> --chroma=<name> [--persist-chroma]` (with `--persist-chroma` only)
+- `assets:assemble <id> --responsive-cell` (syncs `_dim` / `_cell_dim` when cell grows/shrinks; suppress with `--no-manifest-sync`)
 
 **C. Never edit scripts from this skill.**
 `scripts/assets.mjs`, `scripts/pick-poses.mjs`,
@@ -770,6 +981,7 @@ proposed diff to the owner first.
 | Chroma fringe remains after `remove_chroma_key.py` | Soft-matte threshold too lenient | Retry once with `--edge-contract 1`; if still bad, switch chroma color (palette overlap). |
 | Chroma color (green / magenta / blue) painted as glow / aura / flame onto the character | Subject is glow-emitting and shares semantics with the chroma color — the AI treats the bright chroma field as lighting and extends the unit's magical signature in that color | Switch chroma per rule (b) in the planning doc's palette-conflict section. Most often: glow-emitting unit on green → use blue. Re-seed template, re-generate both strips. The strip-prompt's STRICT CONTAINMENT rule (6) ("CHROMA IS A MARKER, NOT LIGHTING") should also be present — verify it survived any prompt edits. |
 | Character interior gutted after chroma-key (body stripped, only silhouette outline survives) | The AI painted chroma color onto the character (e.g., chroma-green ember veins on a green-profile sprite). The chroma-key step removes those pixels as background, leaving holes. | In the v4 chroma-tinted frame flow there is NO flatten step, so chroma-key is the only place character pixels can be lost. The fix is at the PROMPT level: enforce the COLOR GUARD clause in the driver prompt — character ember/glow/accent pixels must use palette colors (ember-orange, pyre-red, etc.), never the chroma color. Verify the agent's image_gen call includes the COLOR GUARD append. |
+| `[FAIL] REGEN group N: frame guides leaked through chroma-key` (validate-group-bbox emits `frame-leak`) | The AI substituted the seed-template's chroma-tinted cell guide rectangles with neutral gray (the chroma-key step removes the original green but cannot touch gray). Or the chroma-key `--soft-matte` halo wraps the cell perimeter. Either way the result is a visible gray rectangle around each cell that would flash on every animation frame. | **Try declean FIRST** (no fresh image_gen call): `node scripts/declean-frame-leak.mjs --in=<strip> --in-place --cells=3`. Re-run the validator. If declean recovers the strip → done. If the validator still fails (real character clipping at the boundary), regen the group. The driver runs declean automatically post-chroma-key when `--auto-declean-frames` is ON (default). The v5 seed-template uses **dashed** frame guides (12-px on, 6-px off) which the AI is less likely to substitute with a solid neutral fill. |
 | `assets:assemble` exit 1 with `bands N: no pose blob detected` | Pose missing or two poses merged | Regenerate the affected strip ONLY with the retry prompt; the other strip stays. Up to 3 attempts. |
 | `assets:assemble` exit 0 with `[INFO] N cell(s) had edge-touching source poses` | Informational — synthetic strip already gutter-padded | Continue. Do not regen. |
 | Contact-sheet green winner has wrong pose / identity drift / garbled limbs | AI drifted on that attempt | Write `rejections.json` (`"N-K"` to swap to other attempt, or `"N"` to fall back); re-assemble. |
@@ -868,6 +1080,16 @@ npm run assets:codex-loop -- --pack emberwild_faction
 | `--no-auto-regen` | off | Don't auto-spawn `codex --only-group=<phase>` on `regen` actions; surface them as STUCK log lines only (auto-regen is ON by default). |
 | `--auto-regen-max-per-phase <N>` | 2 | Cap per-phase regen attempts to bound codex spend. |
 | `--only-group <phase>` | none | (Used internally by auto-regen.) Restrict codex to one phase: `idle\|locomotion\|combat\|death`. Operators can pass it directly to redo a single strip. |
+| `--evaluator-agent <agent>` | `claude` | Default backend for ALL vision-LLM eval calls (sheet-QC, animation-flow, chroma re-check). One of `claude\|codex\|gemini\|opencode\|heuristic`. **All backends are CLI-only.** Falls back through the chain (e.g. `claude → codex → gemini → heuristic`) if the CLI isn't available. |
+| `--evaluator-model <model>` | per-agent default | Model alias. claude: `opus\|sonnet\|haiku` (default `opus-4-7`). gemini: `pro\|flash\|flash-lite` (default `2.5-pro`). codex: n/a. |
+| `--sheet-qc-agent <agent>` | (uses `--evaluator-agent`) | Per-site override for the sheet-QC eval call. |
+| `--anim-flow-agent <agent>` | (uses `--evaluator-agent`) | Per-site override for the animation-flow eval call. |
+| `--chroma-eval-agent <agent>` | (uses `--evaluator-agent`) | Per-site override for the chroma re-check call (currently the heuristic backend is always used for the deterministic collision count; this flag is reserved for the optional Claude tier). |
+| `--claude-bin <path>` | `claude` on PATH | Override the claude binary location. |
+| `--gemini-bin <path>` | `gemini` on PATH | Override the gemini binary location. |
+| `--opencode-bin <path>` | `opencode` on PATH | Override the opencode binary location (stub backend; not used until OpenCode CLI integration lands). |
+| `--no-auto-chroma` | off | Disable the post-reference chroma collision check + auto-swap loop (see § 5.7). |
+| `--auto-chroma-max-swaps <n>` | 2 | Cap chroma swap attempts per unit. After this many swaps the loop accepts the best-of-N reference and proceeds. |
 
 ### Pre-flight checklist
 
