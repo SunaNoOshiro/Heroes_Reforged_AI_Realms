@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pack-generation driver — the canonical "generate the pack" command.
 //
-// Uses the .new_approach template-transfer generator (one reference +
+// Uses the new-approach template-transfer generator under scripts/asset-pipeline (one reference +
 // per-animation rows on a common creature scale) as the image source,
 // then the to_pack.py adapter to emit contract-conforming pack files,
 // then validates and ledgers each unit. This SUPERSEDES the codex
@@ -15,11 +15,11 @@
 //
 // Per pending unit (a unit:<id>:sprite deliverable not yet in the
 // ledger):
-//   1. synthesize .new_approach/creatures/<slug>/description.md from the
+//   1. synthesize scripts/asset-pipeline/creatures/<slug>/description.md from the
 //      manifest's _subject / _desc (idempotent — kept if present).
-//   2. run .new_approach/scripts/run_creature_pipeline.sh <slug>
+//   2. run scripts/asset-pipeline/scripts/run_creature_pipeline.sh <slug>
 //      (generation; skipped with --no-generate or if export exists).
-//   3. run python3 .new_approach/scripts/to_pack.py (transcode -> pack).
+//   3. run python3 scripts/asset-pipeline/scripts/to_pack.py (transcode -> pack).
 //   4. assets:validate the 4 ids; on pass, assets:done them.
 //
 // Flags: --pack <id> (default emberwild_faction) --unit <id> --limit <n>
@@ -78,7 +78,7 @@ function parseArgs(argv) {
 
 const slugOf = (unitId) => unitId.replace(/_/g, "-");
 
-// Build a .new_approach creature description from the manifest subject.
+// Build an asset-pipeline creature description from the manifest subject.
 function buildDescription(subject, desc, chroma) {
   const s = subject ?? {};
   const hex = PAINT_HEX[chroma] ?? PAINT_HEX.green;
@@ -221,7 +221,7 @@ function autoSelectChroma(cdir, slug, startChroma, descPath) {
 
 // Resolve a python interpreter that has numpy/scipy/PIL. The driver
 // spawns with a minimal PATH, so bare `python3` is /usr/bin/python3
-// (no numpy). Pin one that works so the .new_approach tools run.
+// (no numpy). Pin one that works so the asset-pipeline tools run.
 function resolvePython() {
   const cands = [process.env.PYTHON, "python3",
     `${process.env.HOME}/miniconda3/bin/python3`,
@@ -313,7 +313,7 @@ function main() {
       if (/\bFAIL\b|✗/.test(r.out) && !/placeholder/.test(r.out)) { allValid = false; console.log(`  validate FAIL: ${id}`); }
     }
     if (!allValid) { results.push({ unit: u.unit, status: "validate-failed" }); continue; }
-    for (const id of ids) run("node", ["scripts/assets.mjs", "done", id, "--note=generated via .new_approach"]);
+    for (const id of ids) run("node", ["scripts/assets.mjs", "done", id, "--note=generated via scripts/asset-pipeline"]);
     console.log(`  done: ${ids.length} assets ledgered`);
     results.push({ unit: u.unit, status: "ok" });
   }

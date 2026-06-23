@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Transcode a .new_approach creature export into pack-format assets.
+"""Transcode an asset-pipeline creature export into pack-format assets.
 
 usage:
   python3 to_pack.py <slug> --unit <unit_id> --pack <pack_id> [--repo <root>]
 
-This is the INTEGRATION ADAPTER: it bridges the .new_approach generator
+This is the INTEGRATION ADAPTER: it bridges the asset-pipeline generator
 (which produces per-animation transparent frames on a common creature
 scale) to the game's pack format consumed by the existing asset
 pipeline (scripts/assets.mjs + the animation schema). It keeps every
@@ -111,7 +111,7 @@ def round_to(v, m):
 
 def _find_repo_root():
     """Walk up from this script to the dir containing package.json — robust to
-    where the pipeline lives (scripts/asset-pipeline/, .new_approach/, …)."""
+    where the pipeline lives in the tree."""
     for cand in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
         if (cand / "package.json").is_file():
             return cand
@@ -260,7 +260,7 @@ def main():
          "path": f"assets/references/{dash}.png", "sha256": ZERO_SHA,
          "_role": "unit-reference", "_dim": "1024x1024",
          "_subject_ref": f"unit:{args.unit}:sprite",
-         "_desc": "imported from .new_approach via to_pack.py"},
+         "_desc": "imported via scripts/asset-pipeline to_pack.py"},
         {"id": f"unit:{args.unit}:sprite", "kind": "image",
          "path": f"assets/sprites/{dash}.png", "sha256": ZERO_SHA,
          "_role": "creature-sprite", "_dim": rt_dim,

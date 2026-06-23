@@ -15,8 +15,8 @@ animations for ~6 image generations per creature — then feeds the
 result through the **same** `assets:assemble` / manifest / ledger /
 schema / CI contracts the codex loop uses. See
 [`new-approach-integration.md`](new-approach-integration.md) for the
-full how-to (and the note that its generator lives in the local-only,
-git-ignored `.new_approach/` scratch dir).
+full how-to. Its generator is committed under
+`scripts/asset-pipeline/`; only its per-creature scratch is git-ignored.
 
 This doc is the **single source of truth** for the system map. The
 new-approach flow diagram is below; the two codex diagrams that follow
@@ -36,7 +36,7 @@ flowchart TB
   OP["operator"] -->|"npm run assets:generate-pack --pack P"| GP
 
   subgraph GPDRV["scripts/assets-generate-pack.mjs (driver)"]
-    GP["for each pending unit:&lt;id&gt;:sprite (not yet in ledger)"] --> DESC["synthesize .new_approach/creatures/&lt;slug&gt;/description.md from manifest _subject / _desc"]
+    GP["for each pending unit:&lt;id&gt;:sprite (not yet in ledger)"] --> DESC["synthesize scripts/asset-pipeline/creatures/&lt;slug&gt;/description.md from manifest _subject / _desc"]
     DESC --> GEN["run_creature_pipeline.sh &lt;slug&gt; (template transfer)"]
     GEN --> TOPACK["to_pack.py — transcode export → pack format"]
     TOPACK --> VAL["assets:validate the 4 ids"]
@@ -44,7 +44,7 @@ flowchart TB
     DONE -->|next unit| GP
   end
 
-  subgraph LOCAL[".new_approach/ — LOCAL-ONLY scratch (git-ignored, not committed)"]
+  subgraph LOCAL["scripts/asset-pipeline/ — committed code + templates; scratch git-ignored"]
     GEN -->|"≈6 image_gen calls"| ROWS["per-animation 8-frame rows"]
     ROWS --> EXPORT["export/&lt;slug&gt;/ (frames + strips + manifest.json)"]
     EXPORT --> TOPACK
@@ -60,7 +60,7 @@ flowchart TB
   DONE --> LEDGER[("mvp-asset-progress.json (ledger)")]
 ```
 
-Resumable: a unit whose `.new_approach/export/<slug>/` already exists
+Resumable: a unit whose `scripts/asset-pipeline/export/<slug>/` already exists
 is **not** re-generated unless `--force-generate`. Flags: `--unit <id>`,
 `--limit <n>`, `--dry-run` (plan + write descriptions only),
 `--no-generate` (re-transcode an existing export), `--chroma
@@ -361,7 +361,7 @@ flowchart LR
 - [`docs/planning/new-approach-integration.md`](new-approach-integration.md) —
   the **canonical** creature-generation path (`assets:generate-pack`):
   per-creature flow, the `to_pack.py` adapter contract, and the
-  local-only `.new_approach/` prerequisite.
+  committed `scripts/asset-pipeline/` generator.
 - [`.agents/skills/asset-gen-loop/SKILL.md`](../../.agents/skills/asset-gen-loop/SKILL.md) —
   CLI surface (§1), workflow (§2), 4-group/3-poses rule (§4), sprite
   special case (§5), per-group QC (§5.5), sheet QC (§5.6), driver

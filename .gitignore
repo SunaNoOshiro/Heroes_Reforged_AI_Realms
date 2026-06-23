@@ -38,5 +38,3 @@ scripts/asset-pipeline/images/final/*_chroma.png
 scripts/asset-pipeline/images/final/*_preview.gif
 scripts/asset-pipeline/images/final/combined_preview.gif
 scripts/asset-pipeline/images/final/all_animations_sheet.png
-# legacy scratch dir (now moved to scripts/asset-pipeline) — keep ignored if recreated
-.new_approach/

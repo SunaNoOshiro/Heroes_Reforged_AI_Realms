@@ -1,7 +1,8 @@
-# `.new_approach` generation, integrated into the asset pipeline
+# Asset pipeline — new-approach creature generation
 
 The creature **image generation** for the asset pipeline is produced by
-the `.new_approach` template-transfer generator. It replaces the codex
+the new-approach template-transfer generator, committed under
+[`scripts/asset-pipeline/`](../../scripts/asset-pipeline/). It replaces the codex
 4-group / 3-poses-per-call generation method for full creature
 animation sets, while the existing pipeline's **assembly, manifest,
 ledger, schema, and CI contracts are kept unchanged** — the new
@@ -13,29 +14,26 @@ generator feeds them through one adapter.
 npm run assets:generate-pack -- --pack emberwild_faction
 ```
 
-> **Local-only prerequisite.** The generator itself lives in the
-> `.new_approach/` scratch directory, which is **git-ignored and not
-> committed** (it is ~2 GB of generated creatures / exports / reports).
-> Only the *outputs* — the pack PNGs, `*.anim.json`, manifest rows, and
-> the driver `scripts/assets-generate-pack.mjs` — are in the repo. So
-> `assets:generate-pack` runs only on a machine that already has a local
-> `.new_approach/` (with `scripts/run_creature_pipeline.sh`,
-> `to_pack.py`, etc.); on a fresh clone the command will fail until those
-> scripts are present. Promoting `.new_approach/scripts/` into `scripts/`
-> so the generator ships with the repo is the tracked follow-up (see
-> [Gaps](#gaps-still-on-the-existing-flow--todo)). The committed assets do
-> not depend on this — the game consumes the generated pack files, not the
-> generator.
+> **Committed, ships with the repo.** The generator —
+> [`scripts/asset-pipeline/`](../../scripts/asset-pipeline/) — is
+> version-controlled: its `scripts/`, pose **templates** (`images/base`,
+> `images/final/*_8_frame_row.png`) and `prompts/` are committed, so a fresh
+> clone can generate (given Codex `image_gen`, plus python `numpy/scipy/PIL`
+> and ImageMagick). Only the per-creature **scratch** it produces
+> (`creatures/`, `export/`, `reports/`, previews) is git-ignored — safe to
+> delete to reclaim space; a full regeneration recreates it. The game consumes
+> the committed pack files (`resources/packs/`), never the generator or scratch.
 
-This is now THE pack-generation driver
+This is THE pack-generation driver
 ([`scripts/assets-generate-pack.mjs`](../../scripts/assets-generate-pack.mjs)),
 superseding the codex 4-group loop (`assets:codex-loop` /
 `scripts/assets-codex-driver.mjs`). For every pending creature in the
 pack (a `unit:<id>:sprite` deliverable not yet in the ledger) it:
 
-1. synthesizes `.new_approach/creatures/<slug>/description.md` from the
-   manifest's `_subject` / `_desc` (kept if already present),
-2. runs the `.new_approach` generation (`run_creature_pipeline.sh`),
+1. synthesizes `scripts/asset-pipeline/creatures/<slug>/description.md` from
+   the manifest's `_subject` / `_desc` (kept if already present),
+2. runs the generation
+   (`scripts/asset-pipeline/scripts/run_creature_pipeline.sh`),
 3. transcodes to pack format (`to_pack.py`),
 4. `assets:validate`s the 4 ids and, on pass, `assets:done`s them.
 
@@ -51,22 +49,40 @@ The steps below describe the per-creature mechanics the driver runs.
 
 The 4-group codex flow generates each animation phase as an
 independent image, so anatomy/scale drift between phases and detail
-re-randomizes per frame. `.new_approach` generates a creature from one
-reference + per-animation rows on a common, scale-normalized creature
+re-randomizes per frame. The new-approach pipeline generates a creature from
+one reference + per-animation rows on a common, scale-normalized creature
 size, giving cleaner identity and smoother 8-frame animations for ~6
-image generations per creature. See `.new_approach/README.md`.
+image generations per creature. See
+[`scripts/asset-pipeline/README.md`](../../scripts/asset-pipeline/README.md).
+
+## Corrections (deterministic, every generation)
+
+The pipeline stages carry the recurring-defect corrections, applied on every
+generation (and re-runnable from existing scratch rows with no `image_gen`):
+
+- `normalize_scale.py` — torso-mass per-frame sizing, natural-collapse death
+  (tunable via `NORM_DEATH_MODE` / `NORM_DEATH_CAP`), and height-equalize to
+  rein in tall-pose outliers.
+- `chroma_key.py` — chroma-type-aware spill despill (magenta full-body;
+  green/blue edge-only so foliage is preserved) + interior hole-fill.
+- `slice_row.py` — edge-bleed sweep on the valley-cut fallback.
+- `generate_creature_row.sh` — hit-recoil directive.
+
+Two residual defects need a Codex `image_gen` regen, not post-processing
+(hit-looks-like-attack, a few baked-in cuts) — see
+[`scripts/asset-pipeline/REGEN_HIT_AND_BLEED.md`](../../scripts/asset-pipeline/REGEN_HIT_AND_BLEED.md).
 
 ## Flow (per creature)
 
 ```
 # 1. generate — template transfer (≈6 image_gen calls)
-#    needs .new_approach/creatures/<slug>/description.md
-.new_approach/scripts/run_creature_pipeline.sh <slug>
+#    needs scripts/asset-pipeline/creatures/<slug>/description.md
+scripts/asset-pipeline/scripts/run_creature_pipeline.sh <slug>
 
 # 2. transcode export -> pack format (the integration adapter).
-#    Run directly like the other .new_approach python tools — NOT as an
+#    Run directly like the other asset-pipeline python tools — NOT as an
 #    npm script (a python3 binary in package.json trips validate:dead-code).
-python3 .new_approach/scripts/to_pack.py <slug> --unit <unit_id> --pack <pack_id>
+python3 scripts/asset-pipeline/scripts/to_pack.py <slug> --unit <unit_id> --pack <pack_id>
 
 # 3. verify against the contracts (per-asset + CI gates)
 npm run assets:validate -- unit:<unit_id>:sprite      # + reference/hiq/animset
@@ -79,7 +95,7 @@ npm run assets:done -- unit:<unit_id>:sprite:hiq
 npm run assets:done -- unit:<unit_id>:animset
 ```
 
-## What the adapter (`.new_approach/scripts/to_pack.py`) produces
+## What the adapter (`scripts/asset-pipeline/scripts/to_pack.py`) produces
 
 Per creature, under `resources/packs/<pack>/`, all contract-conforming:
 
@@ -115,6 +131,5 @@ downscaled silhouette — no extra generation), so each unit gets the
 full set: reference, sprite, sprite:hiq, portrait, icon, animset.
 
 The only remaining gap is **audio** (sound bank + 4 SFX) — that can't
-come from a static image and needs separate sound generation.
-Promoting `.new_approach/scripts/` out of the dot-scratch directory
-into `scripts/` is a follow-up.
+come from a static image and needs separate sound generation. (The
+generator + corrections now ship committed under `scripts/asset-pipeline/`.)

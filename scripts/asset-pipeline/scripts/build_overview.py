@@ -19,7 +19,7 @@ HEAD = """<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>.new_approach — all animations</title>
+<title>asset-pipeline — all animations</title>
 <style>
   body { background: #1b1b1f; color: #ddd; font-family: -apple-system, sans-serif; margin: 24px; }
   h1 { font-size: 20px; }

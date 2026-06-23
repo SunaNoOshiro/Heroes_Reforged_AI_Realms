@@ -73,12 +73,12 @@ into idle at both ends; death ends on a held corpse frame.
 animation; `run_idle_pipeline.sh` is a back-compat alias for
 `run_anim_pipeline.sh idle` (and also generates the base if missing).
 Codex writes are sandboxed to this folder
-(`--cd .new_approach -s workspace-write`).
+(`--cd scripts/asset-pipeline -s workspace-write`).
 
 ## Rerunning
 
 ```bash
-cd .new_approach
+cd scripts/asset-pipeline
 
 # one animation end to end, reusing anything already generated
 scripts/run_anim_pipeline.sh move
