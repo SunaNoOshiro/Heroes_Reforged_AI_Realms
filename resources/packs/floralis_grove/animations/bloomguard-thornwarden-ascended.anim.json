@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:bloomguard_thornwarden_ascended:sprite",
   "frameSize": {
-    "width": 160,
+    "width": 152,
     "height": 144
   },
   "anchor": {

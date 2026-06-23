@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:myconid_sporeguard_base:sprite",
   "frameSize": {
-    "width": 160,
+    "width": 152,
     "height": 144
   },
   "anchor": {

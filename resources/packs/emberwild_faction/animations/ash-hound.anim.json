@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:ash_hound:sprite",
   "frameSize": {
-    "width": 192,
+    "width": 176,
     "height": 144
   },
   "anchor": {

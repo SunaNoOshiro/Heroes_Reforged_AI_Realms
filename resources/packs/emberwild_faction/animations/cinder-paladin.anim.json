@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:cinder_paladin:sprite",
   "frameSize": {
-    "width": 136,
+    "width": 144,
     "height": 144
   },
   "anchor": {

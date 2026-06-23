@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:nightshade_blowstalk:sprite",
   "frameSize": {
-    "width": 192,
+    "width": 176,
     "height": 144
   },
   "anchor": {

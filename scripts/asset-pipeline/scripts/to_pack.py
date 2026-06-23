@@ -148,9 +148,13 @@ def main():
     # spiky creatures). Area is the right signal here: pose-stable for an
     # UPRIGHT cycle (a chunky unit is already ~1% CV → no-op), and unlike
     # eroded torso-mass it doesn't collapse to noise on thin spread-leg poses.
-    # ONLY idle/move: attack/hit keep pose-driven size variation, and death is
-    # excluded entirely (a lying pose legitimately has huge area).
-    for anim in ("idle", "move"):
+    # Applied to idle/move/attack/hit — the generator also draws some
+    # attack/hit frames (crouch/draw/recoil) at a smaller SCALE (smaller head
+    # AND body, not just a lower stance), which read as wrong-size; equalizing
+    # area enlarges those back. DEATH is excluded entirely — a lying/collapsing
+    # pose legitimately has very different area, so area-equalizing it would be
+    # wrong (that row stays torso-mass-anchored from normalize_scale).
+    for anim in ("idle", "move", "attack", "hit"):
         areas = [int((np.asarray(c.getchannel("A")) > 16).sum()) for c in rows[anim]]
         nz = sorted(a for a in areas if a > 0)
         if len(nz) < 2:
