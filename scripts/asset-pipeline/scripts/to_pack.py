@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""Transcode a .new_approach creature export into pack-format assets.
+
+usage:
+  python3 to_pack.py <slug> --unit <unit_id> --pack <pack_id> [--repo <root>]
+
+This is the INTEGRATION ADAPTER: it bridges the .new_approach generator
+(which produces per-animation transparent frames on a common creature
+scale) to the game's pack format consumed by the existing asset
+pipeline (scripts/assets.mjs + the animation schema). It keeps every
+contract intact:
+
+- ONE uniform-grid sprite sheet, 6 cols x 5 rows (the creature-sprite
+  role grid), one ANIMATION per row, 6 frames per row (8 source frames
+  resampled to 6). Runtime + hi-Q (hi-Q cell exactly 2x runtime).
+- ALL frames share ONE global pixel scale (the creature never grows /
+  shrinks between animations) and a shared bottom baseline.
+- A schema-valid <slug>.anim.json (frameSize, anchor, flat frame-index
+  sequences, fps/loop, a damage event on the attack contact frame).
+- A 1024x1024 transparent unit-reference.
+- Manifest deliverable rows (id/kind/path/sha256) so `assets:done`
+  can ledger them; sha256 stays the 64-zero placeholder (emberwild has
+  no assets/index.json, so generate:asset-index leaves it untouched).
+
+Outputs land under resources/packs/<pack>/. Run `assets:validate` then
+`assets:done` on the 4 ids afterward.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chroma_known  # noqa: E402
+from chroma_key import keyed_rgba  # noqa: E402
+
+ANIMS = ["idle", "move", "attack", "hit", "death"]
+COLS, ROWS = 6, 5
+PER_ROW = 6            # frames per animation row
+TARGET_CELL_H = 144   # runtime cell height target (px), like ash_hound
+ROUND_TO = 8          # round cell dims to a multiple of this (even -> clean 2x)
+PAD_FRAC = 0.06       # padding around the global union inside a cell
+BOTTOM_MARGIN = 3     # px gap below feet in the runtime cell
+
+# per-sequence playback (frame count fixed at PER_ROW)
+SEQ = {
+    "idle":   {"fps": 8,  "loop": True},
+    "move":   {"fps": 10, "loop": True},
+    "attack": {"fps": 12, "loop": False},
+    "hit":    {"fps": 12, "loop": False},
+    "death":  {"fps": 8,  "loop": False},
+}
+ZERO_SHA = "0" * 64
+
+
+def resample_indices(n_src, n_dst):
+    """Evenly pick n_dst frame indices out of n_src (keeps endpoints)."""
+    if n_src == n_dst:
+        return list(range(n_src))
+    return [round(i * (n_src - 1) / (n_dst - 1)) for i in range(n_dst)]
+
+
+def load_frames(cdir, anim):
+    """Load this animation's source frames (export/ preferred)."""
+    src = cdir / "export" / anim
+    if not src.is_dir():
+        src = cdir / "images" / "frames" / anim
+    paths = sorted(src.glob("frame_*.png"))
+    if not paths:
+        raise SystemExit(f"FAIL: no frames in {src}")
+    idx = resample_indices(len(paths), PER_ROW)
+    return [Image.open(paths[i]).convert("RGBA") for i in idx]
+
+
+def despeckle_alpha(img, min_frac=0.01):
+    """Drop small disconnected alpha islands (chroma-key specks) so the
+    content bbox tracks the real creature, not a stray fragment.
+
+    A single far-away speck inflates getbbox(), which pushes the creature
+    into a corner of the reference/portrait and drags the speck into the
+    crop. We keep the largest body component plus any island at least
+    `min_frac` of its size (held weapons stay connected to the body, so
+    they're part of the largest component; true specks are <<1%).
+    """
+    a = np.asarray(img.getchannel("A"))
+    mask = a > 16
+    lab, n = ndimage.label(mask)
+    if n <= 1:
+        return img
+    sizes = ndimage.sum_labels(np.ones_like(lab), lab, range(1, n + 1))
+    biggest = sizes.max()
+    keep = [i + 1 for i, s in enumerate(sizes) if s >= min_frac * biggest]
+    out = np.array(img)
+    out[~np.isin(lab, keep), 3] = 0
+    return Image.fromarray(out, "RGBA")
+
+
+def content_bbox(img):
+    b = img.getchannel("A").getbbox()
+    return b or (0, 0, *img.size)
+
+
+def round_to(v, m):
+    return max(m, int(round(v / m)) * m)
+
+
+def _find_repo_root():
+    """Walk up from this script to the dir containing package.json — robust to
+    where the pipeline lives (scripts/asset-pipeline/, .new_approach/, …)."""
+    for cand in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        if (cand / "package.json").is_file():
+            return cand
+    return Path(__file__).resolve().parents[2]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("slug")
+    ap.add_argument("--unit", required=True)
+    ap.add_argument("--pack", required=True)
+    ap.add_argument("--repo", default=str(_find_repo_root()))
+    args = ap.parse_args()
+
+    repo = Path(args.repo)
+    # scratch lives next to the pipeline code (this script is at
+    # <pipeline>/scripts/to_pack.py, so creatures/ is its grandparent's child)
+    cdir = Path(__file__).resolve().parent.parent / "creatures" / args.slug
+    pack = repo / "resources" / "packs" / args.pack
+    dash = args.slug  # file slug uses dashes (e.g. shroom-mutant)
+
+    # 1. gather 30 frames (5 anims x 6), cropped to content
+    rows = {}
+    crops = []
+    for anim in ANIMS:
+        frames = load_frames(cdir, anim)
+        cells = []
+        for fr in frames:
+            b = content_bbox(fr)
+            c = fr.crop(b)
+            cells.append(c)
+            crops.append(c)
+        rows[anim] = cells
+
+    # 2. ONE global pixel scale: union of every cropped frame
+    uw = max(c.size[0] for c in crops)
+    uh = max(c.size[1] for c in crops)
+    src_w = round(uw * (1 + PAD_FRAC))
+    src_h = round(uh * (1 + PAD_FRAC))
+
+    # runtime cell from the union aspect, height-driven, rounded
+    factor = TARGET_CELL_H / src_h
+    cw = round_to(src_w * factor, ROUND_TO)
+    ch = round_to(TARGET_CELL_H, ROUND_TO)
+    hcw, hch = cw * 2, ch * 2  # hi-Q cell = exactly 2x runtime
+
+    def build_sheet(cell_w, cell_h):
+        sheet = Image.new("RGBA", (COLS * cell_w, ROWS * cell_h), (0, 0, 0, 0))
+        scale = cell_w / src_w  # uniform scale src tile -> this cell
+        bmargin = round(BOTTOM_MARGIN * cell_h / ch)
+        for r, anim in enumerate(ANIMS):
+            for cidx, crop in enumerate(rows[anim]):
+                # place crop bottom-centre in a src-sized tile (no resize),
+                # then scale the whole tile so all frames share one scale
+                tile = Image.new("RGBA", (src_w, src_h), (0, 0, 0, 0))
+                x = (src_w - crop.size[0]) // 2
+                y = src_h - crop.size[1]
+                tile.paste(crop, (x, y), crop)
+                tile = tile.resize((cell_w, cell_h), Image.LANCZOS)
+                # bottom margin: shift up a few px so feet aren't on the edge
+                dst = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+                dst.paste(tile, (0, -bmargin), tile)
+                sheet.paste(dst, (cidx * cell_w, r * cell_h), dst)
+        return sheet
+
+    hiq = build_sheet(hcw, hch)
+    runtime = hiq.resize((COLS * cw, ROWS * ch), Image.LANCZOS)  # exact 2x downscale
+
+    (pack / "assets" / "sprites").mkdir(parents=True, exist_ok=True)
+    runtime.save(pack / "assets" / "sprites" / f"{dash}.png")
+    hiq.save(pack / "assets" / "sprites" / f"{dash}-hiq.png")
+
+    # 3. reference: keyed, fit into 1024x1024 transparent. Use the same
+    # canonical chroma the rows/sprite used so the portrait + icon derived
+    # from it don't over/under-key relative to the sheet.
+    ref_src = cdir / "images" / "reference.png"
+    ref = keyed_rgba(Image.open(ref_src).convert("RGB"),
+                     known=chroma_known.known_chroma(cdir / "images"))
+    ref = despeckle_alpha(ref)  # drop stray keying islands before bbox
+    rb = content_bbox(ref)
+    ref = ref.crop(rb)
+    s = min(960 / ref.size[0], 960 / ref.size[1])
+    ref = ref.resize((round(ref.size[0] * s), round(ref.size[1] * s)), Image.LANCZOS)
+    canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    canvas.paste(ref, ((1024 - ref.size[0]) // 2, (1024 - ref.size[1]) // 2), ref)
+    (pack / "assets" / "references").mkdir(parents=True, exist_ok=True)
+    canvas.save(pack / "assets" / "references" / f"{dash}.png")
+
+    # 3b. portrait + icon — DERIVED from the reference (no extra generation).
+    # portrait: the WHOLE creature fit into 256x256, centered. Showing the
+    # full body (not a hard top-half crop, which read as "chopped off at
+    # the waist") keeps the silhouette intact; `ref` is already despeckled
+    # and cropped tight to the creature, so it just scales to a 12px margin.
+    ps = min(232 / ref.size[0], 232 / ref.size[1])
+    body = ref.resize((round(ref.size[0] * ps), round(ref.size[1] * ps)), Image.LANCZOS)
+    portrait = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    portrait.paste(body, ((256 - body.size[0]) // 2, (256 - body.size[1]) // 2), body)
+    (pack / "assets" / "portraits").mkdir(parents=True, exist_ok=True)
+    portrait.save(pack / "assets" / "portraits" / f"{dash}.png")
+
+    # icon: the whole creature downscaled to a readable 64x64 silhouette.
+    isz = min(60 / ref.size[0], 60 / ref.size[1])
+    ic = ref.resize((max(1, round(ref.size[0] * isz)), max(1, round(ref.size[1] * isz))), Image.LANCZOS)
+    icon = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    icon.paste(ic, ((64 - ic.size[0]) // 2, (64 - ic.size[1]) // 2), ic)
+    (pack / "assets" / "icons" / "units").mkdir(parents=True, exist_ok=True)
+    icon.save(pack / "assets" / "icons" / "units" / f"{dash}.png")
+
+    # 4. anim.json — flat indices row-major; attack damage on contact frame
+    anchor_y = round((ch - BOTTOM_MARGIN) / ch, 4)
+    sequences = {}
+    for r, anim in enumerate(ANIMS):
+        base = r * COLS
+        frames = [base + i for i in range(PER_ROW)]
+        seq = {"frames": frames, "fps": SEQ[anim]["fps"], "loop": SEQ[anim]["loop"]}
+        if anim == "attack":
+            seq["events"] = [{"frame": 3, "kind": "damage", "ref": ""}]
+        else:
+            seq["events"] = []
+        sequences[anim] = seq
+    animset = {
+        "$schema": "heroes-reforged/animation.schema.json",
+        "schemaVersion": 1,
+        "id": f"unit:{args.unit}:animset",
+        "kind": "unit",
+        "spriteSheetAssetId": f"unit:{args.unit}:sprite",
+        "frameSize": {"width": cw, "height": ch},
+        "anchor": {"x": 0.5, "y": anchor_y},
+        "sequences": sequences,
+    }
+    (pack / "animations").mkdir(parents=True, exist_ok=True)
+    (pack / "animations" / f"{dash}.anim.json").write_text(
+        json.dumps(animset, indent=2) + "\n"
+    )
+
+    # 5. manifest deliverable rows (idempotent upsert)
+    man_path = repo / "docs" / "planning" / "mvp-asset-deliverables.json"
+    man = json.loads(man_path.read_text())
+    target = next((p for p in man["packs"] if p.get("packId") == args.pack), None)
+    if target is None:
+        raise SystemExit(f"FAIL: pack {args.pack} not in manifest")
+    rt_dim = f"{COLS*cw}x{ROWS*ch}"
+    hq_dim = f"{COLS*hcw}x{ROWS*hch}"
+    rows_spec = [
+        {"id": f"unit:{args.unit}:reference", "kind": "image",
+         "path": f"assets/references/{dash}.png", "sha256": ZERO_SHA,
+         "_role": "unit-reference", "_dim": "1024x1024",
+         "_subject_ref": f"unit:{args.unit}:sprite",
+         "_desc": "imported from .new_approach via to_pack.py"},
+        {"id": f"unit:{args.unit}:sprite", "kind": "image",
+         "path": f"assets/sprites/{dash}.png", "sha256": ZERO_SHA,
+         "_role": "creature-sprite", "_dim": rt_dim,
+         "_cell_dim": f"{cw}x{ch}", "_frames": COLS * ROWS},
+        {"id": f"unit:{args.unit}:sprite:hiq", "kind": "image",
+         "path": f"assets/sprites/{dash}-hiq.png", "sha256": ZERO_SHA,
+         "_role": "creature-sprite-hiq", "_dim": hq_dim,
+         "_cell_dim": f"{hcw}x{hch}", "_frames": COLS * ROWS,
+         "_subject_ref": f"unit:{args.unit}:sprite"},
+        {"id": f"unit:{args.unit}:portrait", "kind": "image",
+         "path": f"assets/portraits/{dash}.png", "sha256": ZERO_SHA,
+         "_role": "unit-portrait", "_dim": "256x256",
+         "_subject_ref": f"unit:{args.unit}:sprite",
+         "_desc": "derived from reference by to_pack.py"},
+        {"id": f"unit:{args.unit}:icon", "kind": "image",
+         "path": f"assets/icons/units/{dash}.png", "sha256": ZERO_SHA,
+         "_role": "unit-icon", "_dim": "64x64",
+         "_subject_ref": f"unit:{args.unit}:sprite",
+         "_desc": "derived from reference by to_pack.py"},
+        {"id": f"unit:{args.unit}:animset", "kind": "animation",
+         "path": f"animations/{dash}.anim.json", "sha256": ZERO_SHA,
+         "_role": "anim-metadata", "_template": "animation_template"},
+    ]
+    existing = {a["id"]: i for i, a in enumerate(target["assets"])}
+    for row in rows_spec:
+        if row["id"] in existing:
+            # merge: keep design fields already on the row (_subject, _desc,
+            # _palette, _chroma, _tier, _upgrade_of…), let computed dims win
+            merged = dict(target["assets"][existing[row["id"]]])
+            merged.update(row)
+            target["assets"][existing[row["id"]]] = merged
+        else:
+            target["assets"].append(row)
+    man_path.write_text(json.dumps(man, indent=2) + "\n")
+
+    print(f"runtime cell {cw}x{ch}  sheet {rt_dim}")
+    print(f"hi-Q   cell {hcw}x{hch}  sheet {hq_dim}  (exact 2x)")
+    print(f"anchor y={anchor_y}")
+    print("wrote:")
+    for p in [f"assets/sprites/{dash}.png", f"assets/sprites/{dash}-hiq.png",
+              f"assets/references/{dash}.png", f"assets/portraits/{dash}.png",
+              f"assets/icons/units/{dash}.png", f"animations/{dash}.anim.json"]:
+        print(f"  resources/packs/{args.pack}/{p}")
+    print(f"  + 4 manifest rows for unit:{args.unit}")
+    print(f"\nnext: npm run assets:validate -- unit:{args.unit}:sprite ; assets:done each id")
+
+
+if __name__ == "__main__":
+    main()

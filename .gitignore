@@ -19,4 +19,24 @@ id_ed25519*
 id_rsa*
 .doppler/
 .tmp/
+
+# Asset pipeline (scripts/asset-pipeline): the CODE (scripts/), pose TEMPLATES
+# (images/base + images/final/*_8_frame_row.png) and PROMPTS are committed so
+# the new-approach flow + corrections survive clearing scratch. Everything the
+# pipeline GENERATES (per-creature scratch, exports, reports, previews) is
+# ignored.
+scripts/asset-pipeline/creatures/
+scripts/asset-pipeline/export/
+scripts/asset-pipeline/reports/
+scripts/asset-pipeline/overview.html
+scripts/asset-pipeline/**/__pycache__/
+scripts/asset-pipeline/**/*.pyc
+scripts/asset-pipeline/images/corrected/
+scripts/asset-pipeline/images/frames/
+scripts/asset-pipeline/images/rows/
+scripts/asset-pipeline/images/final/*_chroma.png
+scripts/asset-pipeline/images/final/*_preview.gif
+scripts/asset-pipeline/images/final/combined_preview.gif
+scripts/asset-pipeline/images/final/all_animations_sheet.png
+# legacy scratch dir (now moved to scripts/asset-pipeline) — keep ignored if recreated
 .new_approach/

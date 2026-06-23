@@ -33,7 +33,11 @@ import { fileURLToPath } from "node:url";
 import { empiricalRecheck } from "./lib/chroma-picker.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NA = path.join(repoRoot, ".new_approach");
+// The new-approach pipeline (scripts + pose templates + prompts + corrections)
+// now lives committed under scripts/asset-pipeline/ so it survives clearing
+// scratch. Per-creature scratch (creatures/, export/, reports/) is generated
+// under the same dir but git-ignored.
+const NA = path.join(repoRoot, "scripts", "asset-pipeline");
 const MANIFEST = path.join(repoRoot, "docs/planning/mvp-asset-deliverables.json");
 const LEDGER = path.join(repoRoot, "docs/planning/mvp-asset-progress.json");
 
@@ -295,7 +299,7 @@ function main() {
 
     // 3. adapter
     console.log(`  transcoding to pack (to_pack.py)…`);
-    if (!run(PYTHON ?? "python3", [path.join(NA, "scripts/to_pack.py"), slug, "--unit", u.unit, "--pack", o.pack])) {
+    if (!run(PYTHON ?? "python3", [path.join(NA, "scripts/to_pack.py"), slug, "--unit", u.unit, "--pack", o.pack, "--repo", repoRoot])) {
       results.push({ unit: u.unit, status: "adapt-failed" }); continue;
     }
 
