@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:myconid_sporestalker_upgrade:sprite",
   "frameSize": {
-    "width": 152,
+    "width": 160,
     "height": 144
   },
   "anchor": {

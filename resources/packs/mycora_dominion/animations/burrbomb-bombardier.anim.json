@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:burrbomb_bombardier:sprite",
   "frameSize": {
-    "width": 152,
+    "width": 136,
     "height": 144
   },
   "anchor": {

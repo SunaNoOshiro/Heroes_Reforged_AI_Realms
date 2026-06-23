@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:cinder_scout:sprite",
   "frameSize": {
-    "width": 168,
+    "width": 184,
     "height": 144
   },
   "anchor": {

@@ -1078,7 +1078,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 1,
-          "_dim": "1056x720",
+          "_dim": "1008x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 1,
@@ -1101,7 +1101,7 @@
             "signature_detail": "ember pendant glows warm at collar even in shadow"
           },
           "_desc": "T1 base. Lithe scout in scorched leathers, ashy grey skin, short curved blade, sand-coloured hood. Pose: alert, blade lowered.",
-          "_cell_dim": "176x144",
+          "_cell_dim": "168x144",
           "_painted_cells_overrides": {
             "1": {
               "target_fill": 0.92
@@ -1121,11 +1121,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 1,
-          "_dim": "2112x1440",
+          "_dim": "2016x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:ash_scout:sprite",
-          "_cell_dim": "352x288",
+          "_cell_dim": "336x288",
           "_desc": "Hi-Q master sheet for ash_scout at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ash_scout:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -1231,7 +1231,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 1,
-          "_dim": "1008x720",
+          "_dim": "1104x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 2,
@@ -1254,7 +1254,7 @@
             "signature_detail": "continuous ember-vein glow along blade edge, visible in every frame"
           },
           "_desc": "T1 upgrade. Same silhouette as ash_scout but glowing ember veins on cloak hem and blade edge, gold studs.",
-          "_cell_dim": "168x144"
+          "_cell_dim": "184x144"
         },
         {
           "id": "unit:cinder_scout:sprite:hiq",
@@ -1263,11 +1263,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 1,
-          "_dim": "2016x1440",
+          "_dim": "2208x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:cinder_scout:sprite",
-          "_cell_dim": "336x288",
+          "_cell_dim": "368x288",
           "_desc": "Hi-Q master sheet for cinder_scout at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:cinder_scout:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -1364,8 +1364,8 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 2,
-          "_dim": "1200x720",
-          "_cell_dim": "200x144",
+          "_dim": "1152x720",
+          "_cell_dim": "192x144",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 7,
@@ -1435,11 +1435,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 2,
-          "_dim": "2400x1440",
+          "_dim": "2304x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:ash_hound:sprite",
-          "_cell_dim": "400x288",
+          "_cell_dim": "384x288",
           "_desc": "Hi-Q master sheet for ash_hound at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ash_hound:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -1539,7 +1539,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 2,
-          "_dim": "1152x720",
+          "_dim": "1200x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 8,
@@ -1562,7 +1562,7 @@
             "signature_detail": "continuous spine-flame motion across ALL frames"
           },
           "_desc": "T2 upgrade. Hound with flames erupting along spine and tail tip; eyes molten gold.",
-          "_cell_dim": "192x144"
+          "_cell_dim": "200x144"
         },
         {
           "id": "unit:pyre_hound:sprite:hiq",
@@ -1571,11 +1571,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 2,
-          "_dim": "2304x1440",
+          "_dim": "2400x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:pyre_hound:sprite",
-          "_cell_dim": "384x288",
+          "_cell_dim": "400x288",
           "_desc": "Hi-Q master sheet for pyre_hound at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:pyre_hound:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -1807,7 +1807,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 3,
-          "_dim": "912x720",
+          "_dim": "1008x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 4,
@@ -1830,7 +1830,7 @@
             "signature_detail": "TWO flaming projectiles always visible in attack frames (one is archer; two is marksman \u2014 readability test)"
           },
           "_desc": "T3 upgrade. Elaborate red lamellar, twin-loaded crossbow, two arrows in air on release frame.",
-          "_cell_dim": "152x144"
+          "_cell_dim": "168x144"
         },
         {
           "id": "unit:ember_marksman:sprite:hiq",
@@ -1839,11 +1839,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 3,
-          "_dim": "1824x1440",
+          "_dim": "2016x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:ember_marksman:sprite",
-          "_cell_dim": "304x288",
+          "_cell_dim": "336x288",
           "_desc": "Hi-Q master sheet for ember_marksman at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:ember_marksman:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -2345,7 +2345,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 5,
-          "_dim": "672x720",
+          "_dim": "720x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 6,
@@ -2368,7 +2368,7 @@
             "signature_detail": "THREE orbiting orbs (always three) \u2014 readable as a triangular constellation around the head; emberbinder has one orb on staff, fireshaper has three around head"
           },
           "_desc": "T5 upgrade. Emberbinder variant with three suspended fire orbs orbiting head, elaborate gilded robes, sigils glow in air.",
-          "_cell_dim": "112x144"
+          "_cell_dim": "120x144"
         },
         {
           "id": "unit:fireshaper:sprite:hiq",
@@ -2377,11 +2377,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 5,
-          "_dim": "1344x1440",
+          "_dim": "1440x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:fireshaper:sprite",
-          "_cell_dim": "224x288",
+          "_cell_dim": "240x288",
           "_desc": "Hi-Q master sheet for fireshaper at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:fireshaper:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -2477,7 +2477,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 6,
-          "_dim": "864x720",
+          "_dim": "912x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 11,
@@ -2500,7 +2500,7 @@
             "signature_detail": "ember-vein glow visible through armor joints \u2014 continuous across all frames"
           },
           "_desc": "T6 base. Tall armored guardian, ember-veined dark plate, tower shield with faction crest, polearm. Unlimited-retaliation pose: shield raised, eyes glowing.",
-          "_cell_dim": "144x144"
+          "_cell_dim": "152x144"
         },
         {
           "id": "unit:warden:sprite:hiq",
@@ -2509,11 +2509,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 6,
-          "_dim": "1728x1440",
+          "_dim": "1824x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:warden:sprite",
-          "_cell_dim": "288x288",
+          "_cell_dim": "304x288",
           "_desc": "Hi-Q master sheet for warden at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:warden:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -2613,7 +2613,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 6,
-          "_dim": "912x720",
+          "_dim": "960x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 12,
@@ -2636,7 +2636,7 @@
             "signature_detail": "helm crown of stylized gold flame; rear-mounted faction banner \u2014 readable silhouette difference from base warden"
           },
           "_desc": "T6 upgrade. Warden variant with crown of flame and banner on back, gilt armor accents.",
-          "_cell_dim": "152x144"
+          "_cell_dim": "160x144"
         },
         {
           "id": "unit:warden_captain:sprite:hiq",
@@ -2645,11 +2645,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 6,
-          "_dim": "1824x1440",
+          "_dim": "1920x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:warden_captain:sprite",
-          "_cell_dim": "304x288",
+          "_cell_dim": "320x288",
           "_desc": "Hi-Q master sheet for warden_captain at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:warden_captain:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -2745,7 +2745,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 7,
-          "_dim": "912x720",
+          "_dim": "1056x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 13,
@@ -2768,7 +2768,7 @@
             "signature_detail": "continuous ember-mote trail behind tail across ALL frames; no footstep \u2014 wing-flap replaces foot contact in the move row"
           },
           "_desc": "T7 base. Large flame-feathered bird, wingspan filling the frame, red/orange/gold plumage, tail trailing embers.",
-          "_cell_dim": "152x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:phoenix:sprite:hiq",
@@ -2777,11 +2777,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 7,
-          "_dim": "1824x1440",
+          "_dim": "2112x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:phoenix:sprite",
-          "_cell_dim": "304x288",
+          "_cell_dim": "352x288",
           "_desc": "Hi-Q master sheet for phoenix at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:phoenix:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -2882,7 +2882,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 7,
-          "_dim": "1152x720",
+          "_dim": "1056x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 14,
@@ -2905,7 +2905,7 @@
             "signature_detail": "halo of fire around head (continuous); extended death sequence shows rebirth ember-gather at the end \u2014 readable difference from base phoenix"
           },
           "_desc": "T7 upgrade. Phoenix with halo of fire, ember trail, more vibrant plumage, death sequence ends with rebirth visual (ember reignition at frame 24-31).",
-          "_cell_dim": "192x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:immortal_phoenix:sprite:hiq",
@@ -2914,11 +2914,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 7,
-          "_dim": "2304x1440",
+          "_dim": "2112x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:immortal_phoenix:sprite",
-          "_cell_dim": "384x288",
+          "_cell_dim": "352x288",
           "_desc": "Hi-Q master sheet for immortal_phoenix at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:immortal_phoenix:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -4103,7 +4103,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 5,
-          "_dim": "720x720",
+          "_dim": "768x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject": {
@@ -4123,7 +4123,7 @@
             "signature_detail": "THREE DIFFERENT-COLORED ORBS (orange + azure + violet), always visible, always distinct hues"
           },
           "_desc": "T5 magic-caster, multi-color variant of emberbinder. Three orbs in three different chroma \u2014 orange/azure/violet \u2014 orbit the staff.",
-          "_cell_dim": "120x144",
+          "_cell_dim": "128x144",
           "_palette": "prismatic",
           "_test_priority": 16,
           "_test_archetype": "colorful-magic",
@@ -4136,11 +4136,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 5,
-          "_dim": "1440x1440",
+          "_dim": "1536x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:prism_binder:sprite",
-          "_cell_dim": "240x288",
+          "_cell_dim": "256x288",
           "_desc": "Hi-Q master sheet for prism_binder at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:prism_binder:sprite is a magick-downscale of this file."
         },
         {
@@ -4275,7 +4275,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 4,
-          "_dim": "864x720",
+          "_dim": "816x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject": {
@@ -4295,7 +4295,7 @@
             "signature_detail": "FIVE distinct paint colors visible on the armor simultaneously: ember-orange (chest sigil), azure (pauldrons), gold (trim), violet (cape), ash-white (banner)"
           },
           "_desc": "T4 heavy-melee, multi-color variant of cinder_knight. Full plate with ember+azure+gold+violet enchantments and ash-white banner.",
-          "_cell_dim": "144x144",
+          "_cell_dim": "136x144",
           "_palette": "prismatic",
           "_test_priority": 18,
           "_test_archetype": "colorful-heavy",
@@ -4308,11 +4308,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 4,
-          "_dim": "1728x1440",
+          "_dim": "1632x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:cinder_paladin:sprite",
-          "_cell_dim": "288x288",
+          "_cell_dim": "272x288",
           "_desc": "Hi-Q master sheet for cinder_paladin at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:cinder_paladin:sprite is a magick-downscale of this file."
         },
         {
@@ -5418,7 +5418,7 @@
           "_tier": 1,
           "_size": "small",
           "_frames": 30,
-          "_dim": "864x720",
+          "_dim": "912x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Spore Lob \u2014 arcs a ripe spore-pod over cover that bursts into a lingering amber spore-cloud, peppering the target and briefly clouding nearby vision",
@@ -5438,7 +5438,7 @@
             "signature_detail": "the ever-present drift of fine amber spore-dust from the cap gills, and the bright tangerine spore-pod loaded in its mycelium sling"
           },
           "_desc": "A knee-high coral-capped myconid skirmisher that slings bursting tangerine spore-pods and darts away in a trail of amber dust.",
-          "_cell_dim": "144x144"
+          "_cell_dim": "152x144"
         },
         {
           "id": "unit:sporepod_blightcaller:sprite",
@@ -5449,7 +5449,7 @@
           "_tier": 2,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "1152x720",
+          "_dim": "1056x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Blight Barrage \u2014 fires a heavier blight-pod that detonates into a spreading toxic teal spore-burst, sowing a damaging bloom-zone of mushrooms on the ground that lingers and harms anything standing in it",
@@ -5470,7 +5470,7 @@
           },
           "_desc": "The evolved violet-and-teal myconid skirmisher, lobbing toxic fuchsia blight-pods from a glowing forked launcher-staff and sprouting venom-blooms wherever it plants its roots.",
           "_upgrade_of": "unit:sporepod_slinger:sprite",
-          "_cell_dim": "192x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:myconid_sporeguard_base:sprite",
@@ -5481,7 +5481,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "864x720",
+          "_dim": "960x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Spore Bulwark \u2014 bracing the bracket shield releases a low cloud of choking spores that slows adjacent attackers and reduces incoming melee damage while the Sporeguard holds the line",
@@ -5501,7 +5501,7 @@
             "signature_detail": "the bracket-fungus tower shield is grown in visible concentric growth-rings, and the mace-spear's puffball head visibly puffs spores when it strikes"
           },
           "_desc": "Medium violet-capped myconid front-liner with a bracket-fungus tower shield and a spore-bursting mace-spear \u2014 a patient fungal wall.",
-          "_cell_dim": "144x144"
+          "_cell_dim": "160x144"
         },
         {
           "id": "unit:myconid_cordyceps_colossus:sprite",
@@ -5512,7 +5512,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "960x720",
+          "_dim": "1056x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Cordyceps Rampart \u2014 anchoring the great shield erupts a wall of glowing spore-cloud that halts advancing enemies, and the barbed halberd-lance's burst infects struck foes with cordyceps, sapping them over time while the Colossus stands immovable",
@@ -5533,7 +5533,7 @@
           },
           "_desc": "Large evolved myconid siege-bruiser, crowned ridged cap and amber cordyceps-veins, wielding a barbed spore-light halberd-lance behind a towering bracket-fungus rampart shield.",
           "_upgrade_of": "unit:myconid_sporeguard_base:sprite",
-          "_cell_dim": "160x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:sporeshot_stalker:sprite",
@@ -5544,7 +5544,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "816x720",
+          "_dim": "768x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Thornseed Shot \u2014 a single long-range precision dart that ignores cover and embeds a parasitic spore in the target, dealing follow-up bleed damage over the next turn",
@@ -5564,7 +5564,7 @@
             "signature_detail": "the glassy coral-glowing scope-cyst over one eye is present and faintly lit in EVERY frame; a thin trail of violet spore-motes always drifts from the cap gills"
           },
           "_desc": "Fragile violet-capped myconid sniper; botanical lichen-wood rifle firing thornseed darts at extreme range, glassy spore-cyst scope over one eye.",
-          "_cell_dim": "136x144"
+          "_cell_dim": "128x144"
         },
         {
           "id": "unit:sporeshot_deadeye:sprite",
@@ -5607,7 +5607,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "864x720",
+          "_dim": "1056x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Spore Barrage \u2014 lobs a puffball-shell in a high arc that bursts into a lingering magenta spore-cloud, dealing AoE damage and choking-debuff to a cluster of enemies.",
@@ -5627,7 +5627,7 @@
             "signature_detail": "The magenta bore-glow inside the mortar muzzle is visible in EVERY frame (brightest at firing, guttering in hit/death); the splayed woody root-foot anchors it unmistakably to the ground."
           },
           "_desc": "Medium ground-rooted myconid artillerist: a squat violet-capped bombardier on a splayed root-foot, lobbing explosive puffball spore-shells from a shoulder-grown bracket-fungus mortar.",
-          "_cell_dim": "144x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:burrbomb_bombardier:sprite",
@@ -5638,7 +5638,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "912x720",
+          "_dim": "816x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Burr-Bomb Salvo \u2014 fires all three tubes in a staggered volley of spiked burr-bombs, blanketing a wide ground area with overlapping shrapnel-and-spore detonations.",
@@ -5659,7 +5659,7 @@
           },
           "_desc": "Large ground-rooted tier-2 myconid heavy artillerist: an ornate amber-and-violet bombardier on a five-toed root-foot, lobbing explosive spiked burr-bombs from a shoulder-grown triple polypore battery.",
           "_upgrade_of": "unit:sporecannon_boletaire:sprite",
-          "_cell_dim": "152x144"
+          "_cell_dim": "136x144"
         },
         {
           "id": "unit:sporecap_mystic:sprite",
@@ -5701,7 +5701,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "576x720",
+          "_dim": "864x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Sovereign Volley \u2014 looses a braided multi-bolt barrage of spore-dust striking several targets, paired with Sporestorm: a large rolling AoE pollen-storm that damages, slows, and seeds infectious spores on all enemies in the zone",
@@ -5722,7 +5722,7 @@
           },
           "_desc": "Large elder-myconid archmage upgrade; triple-tiered violet crown and gilded bracket-fungus regalia, firing braided four-orb spore-volleys from a crozier-staff plus a Sporestorm AoE.",
           "_upgrade_of": "unit:sporecap_mystic:sprite",
-          "_cell_dim": "96x144"
+          "_cell_dim": "144x144"
         },
         {
           "id": "unit:myconid_bulwark:sprite",
@@ -5733,7 +5733,7 @@
           "_tier": 1,
           "_size": "large",
           "_frames": 30,
-          "_dim": "1104x720",
+          "_dim": "1056x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Sporeburst Slam \u2014 a ground-shaking club bludgeon that, on impact, releases a short-range cone of barbed thorn-spores from the left arm-maw, dealing melee damage plus a brief poison-stack to anything in the immediate frontal arc",
@@ -5753,7 +5753,7 @@
             "signature_detail": "the constant violet spore-dust drifting off the cap rim in EVERY frame, and the puffball-headed club that visibly puffs spore-clouds on each slam"
           },
           "_desc": "Slot-6 fungal juggernaut: a squat violet-capped myconid wall wielding a puffball-tipped mycelium club and a short-range spore-spine maw.",
-          "_cell_dim": "184x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:myconid_titancap:sprite",
@@ -5764,7 +5764,7 @@
           "_tier": 2,
           "_size": "huge",
           "_frames": 30,
-          "_dim": "912x720",
+          "_dim": "1008x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Sporestorm Cataclysm \u2014 a ground-cracking twin-club siege-slam paired with a three-barrel spore-mortar volley, blanketing a wide short-range frontal arc with barbed thorn-spores; heavy melee damage, a lingering spore-cloud, and stacked poison to everything caught in the fan",
@@ -5785,7 +5785,7 @@
           },
           "_desc": "Tier-2 evolution of the Myconid Bulwark: a huge crimson-capped fungal fortress wielding a twin-puffball greatclub and a three-barrel spore-mortar arm.",
           "_upgrade_of": "unit:myconid_bulwark:sprite",
-          "_cell_dim": "152x144"
+          "_cell_dim": "168x144"
         },
         {
           "id": "unit:myconid_sporestalker_base:sprite",
@@ -5827,7 +5827,7 @@
           "_tier": 2,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "912x720",
+          "_dim": "960x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Toxic Barrage & Net-Snare \u2014 a recoiling spread of venom needles that blankets a small cone in stacking venom, plus a launched net-spore that roots and poisons a clustered group of enemies",
@@ -5848,7 +5848,7 @@
           },
           "_desc": "Medium magenta-violet myconid toxicarch; towering tiered bracket-crown, twin-barrel venom needler-gun, back venom reservoir \u2014 area poison and group snares.",
           "_upgrade_of": "unit:myconid_sporestalker_base:sprite",
-          "_cell_dim": "152x144"
+          "_cell_dim": "160x144"
         },
         {
           "id": "unit:sporepod_slinger:reference",
@@ -5866,8 +5866,8 @@
           "path": "assets/sprites/sporepod-slinger-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1728x1440",
-          "_cell_dim": "288x288",
+          "_dim": "1824x1440",
+          "_cell_dim": "304x288",
           "_frames": 30,
           "_subject_ref": "unit:sporepod_slinger:sprite"
         },
@@ -5915,8 +5915,8 @@
           "path": "assets/sprites/sporepod-blightcaller-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2304x1440",
-          "_cell_dim": "384x288",
+          "_dim": "2112x1440",
+          "_cell_dim": "352x288",
           "_frames": 30,
           "_subject_ref": "unit:sporepod_blightcaller:sprite"
         },
@@ -5964,8 +5964,8 @@
           "path": "assets/sprites/myconid-sporeguard-base-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1728x1440",
-          "_cell_dim": "288x288",
+          "_dim": "1920x1440",
+          "_cell_dim": "320x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_sporeguard_base:sprite"
         },
@@ -6062,8 +6062,8 @@
           "path": "assets/sprites/myconid-cordyceps-colossus-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1920x1440",
-          "_cell_dim": "320x288",
+          "_dim": "2112x1440",
+          "_cell_dim": "352x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_cordyceps_colossus:sprite"
         },
@@ -6111,8 +6111,8 @@
           "path": "assets/sprites/sporeshot-stalker-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1632x1440",
-          "_cell_dim": "272x288",
+          "_dim": "1536x1440",
+          "_cell_dim": "256x288",
           "_frames": 30,
           "_subject_ref": "unit:sporeshot_stalker:sprite"
         },
@@ -6209,8 +6209,8 @@
           "path": "assets/sprites/sporecannon-boletaire-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1728x1440",
-          "_cell_dim": "288x288",
+          "_dim": "2112x1440",
+          "_cell_dim": "352x288",
           "_frames": 30,
           "_subject_ref": "unit:sporecannon_boletaire:sprite"
         },
@@ -6258,8 +6258,8 @@
           "path": "assets/sprites/burrbomb-bombardier-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1824x1440",
-          "_cell_dim": "304x288",
+          "_dim": "1632x1440",
+          "_cell_dim": "272x288",
           "_frames": 30,
           "_subject_ref": "unit:burrbomb_bombardier:sprite"
         },
@@ -6307,8 +6307,8 @@
           "path": "assets/sprites/sovereign-myconarch-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1152x1440",
-          "_cell_dim": "192x288",
+          "_dim": "1728x1440",
+          "_cell_dim": "288x288",
           "_frames": 30,
           "_subject_ref": "unit:sovereign_myconarch:sprite"
         },
@@ -6356,8 +6356,8 @@
           "path": "assets/sprites/myconid-bulwark-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2208x1440",
-          "_cell_dim": "368x288",
+          "_dim": "2112x1440",
+          "_cell_dim": "352x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_bulwark:sprite"
         },
@@ -6405,8 +6405,8 @@
           "path": "assets/sprites/myconid-titancap-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1824x1440",
-          "_cell_dim": "304x288",
+          "_dim": "2016x1440",
+          "_cell_dim": "336x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_titancap:sprite"
         },
@@ -6503,8 +6503,8 @@
           "path": "assets/sprites/myconid-sporestalker-upgrade-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1824x1440",
-          "_cell_dim": "304x288",
+          "_dim": "1920x1440",
+          "_cell_dim": "320x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_sporestalker_upgrade:sprite"
         },
@@ -6557,7 +6557,7 @@
           "_tier": 1,
           "_size": "small",
           "_frames": 30,
-          "_dim": "816x720",
+          "_dim": "912x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Burr Volley \u2014 lobs a barbed burr-pod that bursts into clinging thorns on impact, slowing the struck enemy; the Slinger immediately hops one tile away (hit-and-run)",
@@ -6577,7 +6577,7 @@
             "signature_detail": "a single oversized burr-pod is always loaded and visible in the sling-vine, leaving a faint glowing sap-trail arc; the amber seed-disc face has two bright slit eyes that glow when it throws"
           },
           "_desc": "Tiny tangerine-daisy skirmisher that whips barbed burr-pods from a thorn-vine sling, then bolts before they land.",
-          "_cell_dim": "136x144"
+          "_cell_dim": "152x144"
         },
         {
           "id": "unit:thornpip_seedstorm:sprite",
@@ -6588,7 +6588,7 @@
           "_tier": 2,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "672x720",
+          "_dim": "816x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Seedstorm Barrage \u2014 hurls a twin-pod volley that scatters into a thorn-patch covering a small area, slowing and dealing chip damage over time; the Thornpip then hops away, leaving the patch behind",
@@ -6609,7 +6609,7 @@
           },
           "_desc": "The Slinger evolved: a towering twin-armed sunflower thrower that buries a tile under a barbed seed-storm, then darts clear.",
           "_upgrade_of": "unit:thornpip_slinger:sprite",
-          "_cell_dim": "112x144"
+          "_cell_dim": "136x144"
         },
         {
           "id": "unit:bloomguard_thornwarden:sprite",
@@ -6651,7 +6651,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "912x720",
+          "_dim": "960x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Sovereign's Grove \u2014 roots and raises the bloom-bulwark to grant an aura of damage-reduction to adjacent allies, retaliates against all melee attackers with a sweeping thorn-lash, and its reach-strikes splash sap-damage to a second target beside the first",
@@ -6672,7 +6672,7 @@
           },
           "_desc": "The ascended grove-king form of the Thornwarden \u2014 a towering double-bloom-crowned bulwark wielding a sap-glowing twin-thorn warglaive, anchoring the line with reach, aura, and retaliation.",
           "_upgrade_of": "unit:bloomguard_thornwarden:sprite",
-          "_cell_dim": "152x144"
+          "_cell_dim": "160x144"
         },
         {
           "id": "unit:thornquill_stalker:sprite",
@@ -6777,7 +6777,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "768x720",
+          "_dim": "816x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Thornquake Volley \u2014 fires a twin-mortar barrage of cluster spore-shells that airburst above the target zone, scattering a wide carpet of thorn-bomblets that detonate in sequence for sustained AoE damage and blanket the ground in a dense, lingering spore-field that roots and slows everything inside it",
@@ -6798,7 +6798,7 @@
           },
           "_desc": "Large evolved double-bloom siege-walker with twin shoulder mortars airbursting clustering spore-shells across a wide zone.",
           "_upgrade_of": "unit:burr_bombardier:sprite",
-          "_cell_dim": "128x144"
+          "_cell_dim": "136x144"
         },
         {
           "id": "unit:bloomcaster_sporeweaver:sprite",
@@ -6809,7 +6809,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "1008x720",
+          "_dim": "960x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Pollen Bolt \u2014 a ranged single-target spore projectile that fires from the split seedpod; secondary Spore Bloom releases a small ground-level AoE pollen cloud that lightly heals allied plants and slows enemies who stand in it",
@@ -6829,7 +6829,7 @@
             "signature_detail": "the saffron pollen-center of the bloom GLOWS as its single eye and the seedpod on the staff is always closed when idle and split-open only at the firing instant \u2014 one bloom-head, one seedpod"
           },
           "_desc": "Base T5 caster: a root-legged cornflower plant-mage in a leaf-plate mantle, firing pollen-bolts from a splitting seedpod-rattle staff, ringed by drifting saffron pollen-motes.",
-          "_cell_dim": "168x144"
+          "_cell_dim": "160x144"
         },
         {
           "id": "unit:bloomcaster_sporemonarch:sprite",
@@ -6840,7 +6840,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "960x720",
+          "_dim": "1008x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Triple Spore Volley \u2014 a ranged triple-bolt barrage from the three split seedpods; upgraded Monarch's Bloom casts a large ground-level pollen-cloud AoE that heals allied plant-kin over time, buffs their growth, and chokes/slows enemies caught inside",
@@ -6861,7 +6861,7 @@
           },
           "_desc": "Upgrade T5 caster: a towering twin-bloom spore monarch on braced buttress-roots in a gilded leaf-plate mantle, firing a triple pollen-volley from a three-pod thornwood scepter beneath an orbiting halo of saffron pollen-orbs.",
           "_upgrade_of": "unit:bloomcaster_sporeweaver:sprite",
-          "_cell_dim": "160x144"
+          "_cell_dim": "168x144"
         },
         {
           "id": "unit:thornmaw_bulwark:sprite",
@@ -6935,7 +6935,7 @@
           "_tier": 1,
           "_size": "small",
           "_frames": 30,
-          "_dim": "1008x720",
+          "_dim": "1152x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Venom Spit & Bramble-Snare: a barbed seed-dart that applies a stacking poison damage-over-time, paired with a deployable trip-vine snare that roots the first enemy to cross it and reveals the Blowstalk's next target.",
@@ -6955,7 +6955,7 @@
             "signature_detail": "the dripping chartreuse poison bead perpetually swelling at the blowpipe's muzzle, and the soft venom-green glow pulsing in the bloom's throat \u2014 visible in every frame, brightest at the firing instant."
           },
           "_desc": "A small crouched pitcher-flower assassin on root-legs that snipes barbed venom-darts from a reed blowpipe and lays bramble snares \u2014 stealthy ground-based attrition.",
-          "_cell_dim": "168x144"
+          "_cell_dim": "192x144"
         },
         {
           "id": "unit:nightshade_corpsebloom:sprite",
@@ -6966,7 +6966,7 @@
           "_tier": 2,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "768x720",
+          "_dim": "816x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Twin Venom Volley & Razor-Net: fires two barbed bone-seed darts that apply heavier, faster-stacking poison, and deploys a weighted thorn-net snare that roots and bleeds every enemy in a small area while marking them for bonus venom damage.",
@@ -6987,7 +6987,7 @@
           },
           "_desc": "A medium evolved corpse-flower assassin on a four-root base that snipes twin venom-dart volleys from crossed blowpipes and lays razor-net snares \u2014 denser, ornate ground-based attrition.",
           "_upgrade_of": "unit:nightshade_blowstalk:sprite",
-          "_cell_dim": "128x144"
+          "_cell_dim": "136x144"
         },
         {
           "id": "unit:thornpip_slinger:reference",
@@ -7005,8 +7005,8 @@
           "path": "assets/sprites/thornpip-slinger-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1632x1440",
-          "_cell_dim": "272x288",
+          "_dim": "1824x1440",
+          "_cell_dim": "304x288",
           "_frames": 30,
           "_subject_ref": "unit:thornpip_slinger:sprite"
         },
@@ -7054,8 +7054,8 @@
           "path": "assets/sprites/thornpip-seedstorm-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1344x1440",
-          "_cell_dim": "224x288",
+          "_dim": "1632x1440",
+          "_cell_dim": "272x288",
           "_frames": 30,
           "_subject_ref": "unit:thornpip_seedstorm:sprite"
         },
@@ -7152,8 +7152,8 @@
           "path": "assets/sprites/bloomguard-thornwarden-ascended-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1824x1440",
-          "_cell_dim": "304x288",
+          "_dim": "1920x1440",
+          "_cell_dim": "320x288",
           "_frames": 30,
           "_subject_ref": "unit:bloomguard_thornwarden_ascended:sprite"
         },
@@ -7299,8 +7299,8 @@
           "path": "assets/sprites/thornquake-howitzer-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1536x1440",
-          "_cell_dim": "256x288",
+          "_dim": "1632x1440",
+          "_cell_dim": "272x288",
           "_frames": 30,
           "_subject_ref": "unit:thornquake_howitzer:sprite"
         },
@@ -7348,8 +7348,8 @@
           "path": "assets/sprites/bloomcaster-sporeweaver-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2016x1440",
-          "_cell_dim": "336x288",
+          "_dim": "1920x1440",
+          "_cell_dim": "320x288",
           "_frames": 30,
           "_subject_ref": "unit:bloomcaster_sporeweaver:sprite"
         },
@@ -7397,8 +7397,8 @@
           "path": "assets/sprites/bloomcaster-sporemonarch-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1920x1440",
-          "_cell_dim": "320x288",
+          "_dim": "2016x1440",
+          "_cell_dim": "336x288",
           "_frames": 30,
           "_subject_ref": "unit:bloomcaster_sporemonarch:sprite"
         },
@@ -7593,8 +7593,8 @@
           "path": "assets/sprites/nightshade-blowstalk-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2016x1440",
-          "_cell_dim": "336x288",
+          "_dim": "2304x1440",
+          "_cell_dim": "384x288",
           "_frames": 30,
           "_subject_ref": "unit:nightshade_blowstalk:sprite"
         },
@@ -7642,8 +7642,8 @@
           "path": "assets/sprites/nightshade-corpsebloom-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1536x1440",
-          "_cell_dim": "256x288",
+          "_dim": "1632x1440",
+          "_cell_dim": "272x288",
           "_frames": 30,
           "_subject_ref": "unit:nightshade_corpsebloom:sprite"
         },

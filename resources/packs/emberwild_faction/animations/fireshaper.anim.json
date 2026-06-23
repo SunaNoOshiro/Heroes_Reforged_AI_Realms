@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:fireshaper:sprite",
   "frameSize": {
-    "width": 112,
+    "width": 120,
     "height": 144
   },
   "anchor": {

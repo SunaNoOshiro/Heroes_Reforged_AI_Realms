@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:prism_binder:sprite",
   "frameSize": {
-    "width": 120,
+    "width": 128,
     "height": 144
   },
   "anchor": {

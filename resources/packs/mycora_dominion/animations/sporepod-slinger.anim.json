@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:sporepod_slinger:sprite",
   "frameSize": {
-    "width": 144,
+    "width": 152,
     "height": 144
   },
   "anchor": {
