@@ -1069,7 +1069,7 @@
           "_tier": 1,
           "_dim": "1024x1024",
           "_subject_ref": "unit:ash_scout:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:ash_scout:sprite",
@@ -1222,7 +1222,7 @@
           "_tier": 1,
           "_dim": "1024x1024",
           "_subject_ref": "unit:cinder_scout:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:cinder_scout:sprite",
@@ -1355,7 +1355,7 @@
           "_tier": 2,
           "_dim": "1024x1024",
           "_subject_ref": "unit:ash_hound:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:ash_hound:sprite",
@@ -1530,7 +1530,7 @@
           "_tier": 2,
           "_dim": "1024x1024",
           "_subject_ref": "unit:pyre_hound:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:pyre_hound:sprite",
@@ -1664,7 +1664,7 @@
           "_tier": 3,
           "_dim": "1024x1024",
           "_subject_ref": "unit:ember_archer:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:ember_archer:sprite",
@@ -1798,7 +1798,7 @@
           "_tier": 3,
           "_dim": "1024x1024",
           "_subject_ref": "unit:ember_marksman:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:ember_marksman:sprite",
@@ -1932,7 +1932,7 @@
           "_tier": 4,
           "_dim": "1024x1024",
           "_subject_ref": "unit:cinder_knight:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:cinder_knight:sprite",
@@ -2068,7 +2068,7 @@
           "_tier": 4,
           "_dim": "1024x1024",
           "_subject_ref": "unit:pyre_knight:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:pyre_knight:sprite",
@@ -2201,7 +2201,7 @@
           "_tier": 5,
           "_dim": "1024x1024",
           "_subject_ref": "unit:emberbinder:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:emberbinder:sprite",
@@ -2336,7 +2336,7 @@
           "_tier": 5,
           "_dim": "1024x1024",
           "_subject_ref": "unit:fireshaper:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:fireshaper:sprite",
@@ -2468,7 +2468,7 @@
           "_tier": 6,
           "_dim": "1024x1024",
           "_subject_ref": "unit:warden:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:warden:sprite",
@@ -2604,7 +2604,7 @@
           "_tier": 6,
           "_dim": "1024x1024",
           "_subject_ref": "unit:warden_captain:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:warden_captain:sprite",
@@ -2736,7 +2736,7 @@
           "_tier": 7,
           "_dim": "1024x1024",
           "_subject_ref": "unit:phoenix:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:phoenix:sprite",
@@ -2873,7 +2873,7 @@
           "_tier": 7,
           "_dim": "1024x1024",
           "_subject_ref": "unit:immortal_phoenix:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:immortal_phoenix:sprite",
@@ -4008,7 +4008,7 @@
           "_tier": 1,
           "_dim": "1024x1024",
           "_subject_ref": "unit:prism_scout:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:prism_scout:sprite",
@@ -4094,7 +4094,7 @@
           "_tier": 5,
           "_dim": "1024x1024",
           "_subject_ref": "unit:prism_binder:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:prism_binder:sprite",
@@ -4180,7 +4180,7 @@
           "_tier": 2,
           "_dim": "1024x1024",
           "_subject_ref": "unit:auroral_hound:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:auroral_hound:sprite",
@@ -4266,7 +4266,7 @@
           "_tier": 4,
           "_dim": "1024x1024",
           "_subject_ref": "unit:cinder_paladin:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:cinder_paladin:sprite",
@@ -4352,7 +4352,7 @@
           "_tier": 7,
           "_dim": "1024x1024",
           "_subject_ref": "unit:chromatic_phoenix:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:chromatic_phoenix:sprite",
@@ -5512,7 +5512,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "1056x720",
+          "_dim": "1008x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Cordyceps Rampart \u2014 anchoring the great shield erupts a wall of glowing spore-cloud that halts advancing enemies, and the barbed halberd-lance's burst infects struck foes with cordyceps, sapping them over time while the Colossus stands immovable",
@@ -5533,7 +5533,7 @@
           },
           "_desc": "Large evolved myconid siege-bruiser, crowned ridged cap and amber cordyceps-veins, wielding a barbed spore-light halberd-lance behind a towering bracket-fungus rampart shield.",
           "_upgrade_of": "unit:myconid_sporeguard_base:sprite",
-          "_cell_dim": "176x144"
+          "_cell_dim": "168x144"
         },
         {
           "id": "unit:sporeshot_stalker:sprite",
@@ -5701,7 +5701,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "864x720",
+          "_dim": "672x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Sovereign Volley \u2014 looses a braided multi-bolt barrage of spore-dust striking several targets, paired with Sporestorm: a large rolling AoE pollen-storm that damages, slows, and seeds infectious spores on all enemies in the zone",
@@ -5722,7 +5722,7 @@
           },
           "_desc": "Large elder-myconid archmage upgrade; triple-tiered violet crown and gilded bracket-fungus regalia, firing braided four-orb spore-volleys from a crozier-staff plus a Sporestorm AoE.",
           "_upgrade_of": "unit:sporecap_mystic:sprite",
-          "_cell_dim": "144x144"
+          "_cell_dim": "112x144"
         },
         {
           "id": "unit:myconid_bulwark:sprite",
@@ -5858,7 +5858,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporepod_slinger:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporepod_slinger:sprite:hiq",
@@ -5907,7 +5907,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporepod_blightcaller:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporepod_blightcaller:sprite:hiq",
@@ -5956,7 +5956,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_sporeguard_base:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_sporeguard_base:sprite:hiq",
@@ -6005,7 +6005,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporecap_mystic:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporecap_mystic:sprite:hiq",
@@ -6054,7 +6054,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_cordyceps_colossus:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_cordyceps_colossus:sprite:hiq",
@@ -6062,8 +6062,8 @@
           "path": "assets/sprites/myconid-cordyceps-colossus-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2112x1440",
-          "_cell_dim": "352x288",
+          "_dim": "2016x1440",
+          "_cell_dim": "336x288",
           "_frames": 30,
           "_subject_ref": "unit:myconid_cordyceps_colossus:sprite"
         },
@@ -6103,7 +6103,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporeshot_stalker:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporeshot_stalker:sprite:hiq",
@@ -6152,7 +6152,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporeshot_deadeye:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporeshot_deadeye:sprite:hiq",
@@ -6201,7 +6201,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sporecannon_boletaire:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sporecannon_boletaire:sprite:hiq",
@@ -6250,7 +6250,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:burrbomb_bombardier:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:burrbomb_bombardier:sprite:hiq",
@@ -6299,7 +6299,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:sovereign_myconarch:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:sovereign_myconarch:sprite:hiq",
@@ -6307,8 +6307,8 @@
           "path": "assets/sprites/sovereign-myconarch-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1728x1440",
-          "_cell_dim": "288x288",
+          "_dim": "1344x1440",
+          "_cell_dim": "224x288",
           "_frames": 30,
           "_subject_ref": "unit:sovereign_myconarch:sprite"
         },
@@ -6348,7 +6348,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_bulwark:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_bulwark:sprite:hiq",
@@ -6397,7 +6397,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_titancap:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_titancap:sprite:hiq",
@@ -6446,7 +6446,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_sporestalker_base:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_sporestalker_base:sprite:hiq",
@@ -6495,7 +6495,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:myconid_sporestalker_upgrade:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:myconid_sporestalker_upgrade:sprite:hiq",
@@ -6683,7 +6683,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "624x720",
+          "_dim": "720x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Whistling Seed \u2014 a precise long-range barbed seed-dart that pierces the first target it strikes and roots a slowing thorn in the wound",
@@ -6703,7 +6703,7 @@
             "signature_detail": "the cobalt bloom-head folds its tangerine inner petals back into a hood exactly like a sniper's cowl, and a single seed-dart is always held ready between its finger-tendrils"
           },
           "_desc": "Thornquill Stalker \u2014 a lean cobalt-bloomed plant sniper that looses whistling barbed seed-darts from a tall living thornbow at extreme range.",
-          "_cell_dim": "104x144"
+          "_cell_dim": "120x144"
         },
         {
           "id": "unit:thornquill_deadeye:sprite",
@@ -6840,7 +6840,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "1008x720",
+          "_dim": "1056x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Triple Spore Volley \u2014 a ranged triple-bolt barrage from the three split seedpods; upgraded Monarch's Bloom casts a large ground-level pollen-cloud AoE that heals allied plant-kin over time, buffs their growth, and chokes/slows enemies caught inside",
@@ -6861,7 +6861,7 @@
           },
           "_desc": "Upgrade T5 caster: a towering twin-bloom spore monarch on braced buttress-roots in a gilded leaf-plate mantle, firing a triple pollen-volley from a three-pod thornwood scepter beneath an orbiting halo of saffron pollen-orbs.",
           "_upgrade_of": "unit:bloomcaster_sporeweaver:sprite",
-          "_cell_dim": "168x144"
+          "_cell_dim": "176x144"
         },
         {
           "id": "unit:thornmaw_bulwark:sprite",
@@ -6997,7 +6997,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornpip_slinger:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornpip_slinger:sprite:hiq",
@@ -7046,7 +7046,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornpip_seedstorm:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornpip_seedstorm:sprite:hiq",
@@ -7095,7 +7095,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:bloomguard_thornwarden:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:bloomguard_thornwarden:sprite:hiq",
@@ -7144,7 +7144,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:bloomguard_thornwarden_ascended:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:bloomguard_thornwarden_ascended:sprite:hiq",
@@ -7193,7 +7193,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornquill_stalker:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornquill_stalker:sprite:hiq",
@@ -7201,8 +7201,8 @@
           "path": "assets/sprites/thornquill-stalker-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1248x1440",
-          "_cell_dim": "208x288",
+          "_dim": "1440x1440",
+          "_cell_dim": "240x288",
           "_frames": 30,
           "_subject_ref": "unit:thornquill_stalker:sprite"
         },
@@ -7242,7 +7242,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornquill_deadeye:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornquill_deadeye:sprite:hiq",
@@ -7291,7 +7291,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornquake_howitzer:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornquake_howitzer:sprite:hiq",
@@ -7340,7 +7340,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:bloomcaster_sporeweaver:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:bloomcaster_sporeweaver:sprite:hiq",
@@ -7389,7 +7389,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:bloomcaster_sporemonarch:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:bloomcaster_sporemonarch:sprite:hiq",
@@ -7397,8 +7397,8 @@
           "path": "assets/sprites/bloomcaster-sporemonarch-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "2016x1440",
-          "_cell_dim": "336x288",
+          "_dim": "2112x1440",
+          "_cell_dim": "352x288",
           "_frames": 30,
           "_subject_ref": "unit:bloomcaster_sporemonarch:sprite"
         },
@@ -7438,7 +7438,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:burr_bombardier:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:burr_bombardier:sprite:hiq",
@@ -7487,7 +7487,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornmaw_bulwark:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornmaw_bulwark:sprite:hiq",
@@ -7536,7 +7536,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:thornmaw_titanbloom:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:thornmaw_titanbloom:sprite:hiq",
@@ -7585,7 +7585,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:nightshade_blowstalk:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:nightshade_blowstalk:sprite:hiq",
@@ -7634,7 +7634,7 @@
           "_role": "unit-reference",
           "_dim": "1024x1024",
           "_subject_ref": "unit:nightshade_corpsebloom:sprite",
-          "_desc": "imported from .new_approach via to_pack.py"
+          "_desc": "imported via scripts/asset-pipeline to_pack.py"
         },
         {
           "id": "unit:nightshade_corpsebloom:sprite:hiq",

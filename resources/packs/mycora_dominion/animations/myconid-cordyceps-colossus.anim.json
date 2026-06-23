@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:myconid_cordyceps_colossus:sprite",
   "frameSize": {
-    "width": 176,
+    "width": 168,
     "height": 144
   },
   "anchor": {

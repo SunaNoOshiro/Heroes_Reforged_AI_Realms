@@ -135,16 +135,38 @@ def main():
 
     # 1. gather 30 frames (5 anims x 6), cropped to content
     rows = {}
-    crops = []
     for anim in ANIMS:
         frames = load_frames(cdir, anim)
-        cells = []
-        for fr in frames:
-            b = content_bbox(fr)
-            c = fr.crop(b)
-            cells.append(c)
-            crops.append(c)
-        rows[anim] = cells
+        rows[anim] = [fr.crop(content_bbox(fr)) for fr in frames]
+
+    # 1b. LOOP-PHASE SIZE EQUALIZATION (idle, move). A walk/idle cycle plays
+    # in place, so every frame must read the SAME size — but the generator
+    # sometimes draws a mid-stride frame ~30% bigger. Equalize each loop frame
+    # so its opaque AREA matches the phase median, measured on THIS function's
+    # own keyed alpha (so it matches the rendered output exactly — the upstream
+    # height-equalize used a different silhouette threshold and disagreed on
+    # spiky creatures). Area is the right signal here: pose-stable for an
+    # UPRIGHT cycle (a chunky unit is already ~1% CV → no-op), and unlike
+    # eroded torso-mass it doesn't collapse to noise on thin spread-leg poses.
+    # ONLY idle/move: attack/hit keep pose-driven size variation, and death is
+    # excluded entirely (a lying pose legitimately has huge area).
+    for anim in ("idle", "move"):
+        areas = [int((np.asarray(c.getchannel("A")) > 16).sum()) for c in rows[anim]]
+        nz = sorted(a for a in areas if a > 0)
+        if len(nz) < 2:
+            continue
+        med = nz[len(nz) // 2]
+        fixed = []
+        for c, a in zip(rows[anim], areas):
+            if a > 0:
+                f = min(1.25, max(0.80, (med / a) ** 0.5))   # area∝scale²; clamp
+                if abs(f - 1.0) >= 0.04:
+                    c = c.resize((max(1, round(c.size[0] * f)),
+                                  max(1, round(c.size[1] * f))), Image.LANCZOS)
+            fixed.append(c)
+        rows[anim] = fixed
+
+    crops = [c for anim in ANIMS for c in rows[anim]]
 
     # 2. ONE global pixel scale: union of every cropped frame
     uw = max(c.size[0] for c in crops)

@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:thornquill_stalker:sprite",
   "frameSize": {
-    "width": 104,
+    "width": 120,
     "height": 144
   },
   "anchor": {
