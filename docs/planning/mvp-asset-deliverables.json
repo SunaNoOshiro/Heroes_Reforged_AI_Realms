@@ -2613,7 +2613,7 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite",
           "_tier": 6,
-          "_dim": "960x720",
+          "_dim": "864x720",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_test_priority": 12,
@@ -2636,7 +2636,7 @@
             "signature_detail": "helm crown of stylized gold flame; rear-mounted faction banner \u2014 readable silhouette difference from base warden"
           },
           "_desc": "T6 upgrade. Warden variant with crown of flame and banner on back, gilt armor accents.",
-          "_cell_dim": "160x144"
+          "_cell_dim": "144x144"
         },
         {
           "id": "unit:warden_captain:sprite:hiq",
@@ -2645,11 +2645,11 @@
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
           "_tier": 6,
-          "_dim": "1920x1440",
+          "_dim": "1728x1440",
           "_frames": 30,
           "_frame_budget": "minimum",
           "_subject_ref": "unit:warden_captain:sprite",
-          "_cell_dim": "320x288",
+          "_cell_dim": "288x288",
           "_desc": "Hi-Q master sheet for warden_captain at 2x runtime resolution. Generated FIRST by the 4-group / 3-poses-per-call pipeline; the runtime sprite at unit:warden_captain:sprite is a magick-downscale of this file. Preserves the original AI detail for portrait / icon reuse and visual review."
         },
         {
@@ -5701,7 +5701,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "720x720",
+          "_dim": "912x720",
           "_palette": "prismatic",
           "_chroma": "green",
           "_ability": "Sovereign Volley \u2014 looses a braided multi-bolt barrage of spore-dust striking several targets, paired with Sporestorm: a large rolling AoE pollen-storm that damages, slows, and seeds infectious spores on all enemies in the zone",
@@ -5722,7 +5722,7 @@
           },
           "_desc": "Large elder-myconid archmage upgrade; triple-tiered violet crown and gilded bracket-fungus regalia, firing braided four-orb spore-volleys from a crozier-staff plus a Sporestorm AoE.",
           "_upgrade_of": "unit:sporecap_mystic:sprite",
-          "_cell_dim": "120x144"
+          "_cell_dim": "152x144"
         },
         {
           "id": "unit:myconid_bulwark:sprite",
@@ -6307,8 +6307,8 @@
           "path": "assets/sprites/sovereign-myconarch-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1440x1440",
-          "_cell_dim": "240x288",
+          "_dim": "1824x1440",
+          "_cell_dim": "304x288",
           "_frames": 30,
           "_subject_ref": "unit:sovereign_myconarch:sprite"
         },
@@ -6683,7 +6683,7 @@
           "_tier": 1,
           "_size": "medium",
           "_frames": 30,
-          "_dim": "720x720",
+          "_dim": "624x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Whistling Seed \u2014 a precise long-range barbed seed-dart that pierces the first target it strikes and roots a slowing thorn in the wound",
@@ -6703,7 +6703,7 @@
             "signature_detail": "the cobalt bloom-head folds its tangerine inner petals back into a hood exactly like a sniper's cowl, and a single seed-dart is always held ready between its finger-tendrils"
           },
           "_desc": "Thornquill Stalker \u2014 a lean cobalt-bloomed plant sniper that looses whistling barbed seed-darts from a tall living thornbow at extreme range.",
-          "_cell_dim": "120x144"
+          "_cell_dim": "104x144"
         },
         {
           "id": "unit:thornquill_deadeye:sprite",
@@ -6777,7 +6777,7 @@
           "_tier": 2,
           "_size": "large",
           "_frames": 30,
-          "_dim": "768x720",
+          "_dim": "912x720",
           "_palette": "prismatic",
           "_chroma": "magenta",
           "_ability": "Thornquake Volley \u2014 fires a twin-mortar barrage of cluster spore-shells that airburst above the target zone, scattering a wide carpet of thorn-bomblets that detonate in sequence for sustained AoE damage and blanket the ground in a dense, lingering spore-field that roots and slows everything inside it",
@@ -6798,7 +6798,7 @@
           },
           "_desc": "Large evolved double-bloom siege-walker with twin shoulder mortars airbursting clustering spore-shells across a wide zone.",
           "_upgrade_of": "unit:burr_bombardier:sprite",
-          "_cell_dim": "128x144"
+          "_cell_dim": "152x144"
         },
         {
           "id": "unit:bloomcaster_sporeweaver:sprite",
@@ -7201,8 +7201,8 @@
           "path": "assets/sprites/thornquill-stalker-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1440x1440",
-          "_cell_dim": "240x288",
+          "_dim": "1248x1440",
+          "_cell_dim": "208x288",
           "_frames": 30,
           "_subject_ref": "unit:thornquill_stalker:sprite"
         },
@@ -7299,8 +7299,8 @@
           "path": "assets/sprites/thornquake-howitzer-hiq.png",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "_role": "creature-sprite-hiq",
-          "_dim": "1536x1440",
-          "_cell_dim": "256x288",
+          "_dim": "1824x1440",
+          "_cell_dim": "304x288",
           "_frames": 30,
           "_subject_ref": "unit:thornquake_howitzer:sprite"
         },

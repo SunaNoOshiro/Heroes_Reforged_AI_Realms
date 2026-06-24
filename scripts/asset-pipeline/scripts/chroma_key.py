@@ -34,7 +34,12 @@ import chroma_known
 DIST_LO = 34          # euclidean distance from bg: fully background
 DIST_HI = 85          # euclidean distance from bg: fully creature
 MIN_HOLE_AREA = 50    # enclosed bg pockets at least this big get keyed (see-through gaps)
-MAX_HOLE_FRAC = 0.012 # enclosed transparent casualties up to this body-share are refilled
+MAX_HOLE_FRAC = 0.10  # enclosed transparent casualties up to this body-share are refilled
+                      # (was 0.012 — 10x too tight; a FACE/MUZZLE-sized casualty
+                      # under a hat/cap — e.g. sporepod-blightcaller's face hole
+                      # at ~2.5% of body — shipped as a transparent gap. 0.10
+                      # fills face/muzzle holes while keeping genuine >10%
+                      # see-through gaps, e.g. coiled-tail negative space.)
 
 
 def bg_color(img, known=None):
