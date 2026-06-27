@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:myconid_bulwark:sprite",
   "frameSize": {
-    "width": 176,
+    "width": 160,
     "height": 144
   },
   "anchor": {

@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:thornmaw_bulwark:sprite",
   "frameSize": {
-    "width": 168,
+    "width": 192,
     "height": 144
   },
   "anchor": {

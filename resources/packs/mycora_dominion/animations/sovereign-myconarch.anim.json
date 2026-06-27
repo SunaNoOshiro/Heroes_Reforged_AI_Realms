@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:sovereign_myconarch:sprite",
   "frameSize": {
-    "width": 152,
+    "width": 168,
     "height": 144
   },
   "anchor": {

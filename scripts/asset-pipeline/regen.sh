@@ -4,7 +4,9 @@
 # The identity REFERENCE is kept (reused), so the creature still looks the
 # same — only the per-animation poses are re-rolled, picking up the current
 # generator fixes (hit-recoil directive, edge-bleed slicer) + the deterministic
-# corrections (area size-equalize, despill, natural-collapse death).
+# corrections (area size-equalize, despill, natural-collapse death + the
+# to_pack death-speck hold-previous repair, action-frame height coherence, and
+# death rear-up cap so a thin-limbed rear can't shrink the living creature).
 #
 #   usage: bash scripts/asset-pipeline/regen.sh [--chroma <green|magenta|blue>] \
 #               <slug> [<slug> ...]

@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:immortal_phoenix:sprite",
   "frameSize": {
-    "width": 184,
+    "width": 192,
     "height": 144
   },
   "anchor": {

@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:sporepod_blightcaller:sprite",
   "frameSize": {
-    "width": 184,
+    "width": 152,
     "height": 144
   },
   "anchor": {

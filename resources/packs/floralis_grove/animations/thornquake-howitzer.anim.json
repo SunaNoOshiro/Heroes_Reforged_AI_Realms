@@ -5,7 +5,7 @@
   "kind": "unit",
   "spriteSheetAssetId": "unit:thornquake_howitzer:sprite",
   "frameSize": {
-    "width": 152,
+    "width": 144,
     "height": 144
   },
   "anchor": {

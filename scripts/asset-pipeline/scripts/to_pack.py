@@ -44,8 +44,30 @@ COLS, ROWS = 6, 5
 PER_ROW = 6            # frames per animation row
 TARGET_CELL_H = 144   # runtime cell height target (px), like ash_hound
 ROUND_TO = 8          # round cell dims to a multiple of this (even -> clean 2x)
-PAD_FRAC = 0.06       # padding around the global union inside a cell
+PAD_FRAC = 0.09       # padding around the global union inside a cell. All of
+                      # it becomes TOP headroom (crops are bottom-aligned), so
+                      # this also sets the clearance above the tallest frame —
+                      # a death rear-up / hit-recoil — keeping it off the cell
+                      # edge (defect B). Cancels out of the cell-dim math, so
+                      # raising it never changes frameSize, only the margin.
 BOTTOM_MARGIN = 3     # px gap below feet in the runtime cell
+
+# Deterministic per-frame coherence guards (helpers below). These are the
+# "fix the FLOW" knobs for the recurring sheet defects: a broken death frame
+# blinking the creature out, and per-frame height pulses in the action rows.
+DEATH_MIN_FRAC = 0.20      # a death frame whose opaque area is under this
+                           # fraction of the row's valid-frame median is a
+                           # broken "speck" -> hold the previous valid frame
+                           # (defect A: the death-collapse blink-out).
+ACTION_TALL_TOL = 1.12     # an attack/hit frame taller than this * phase
+                           # median is reined in (defect C: recoil pulses up).
+ACTION_SHORT_FLOOR = 0.85  # an attack/hit frame shorter than this * phase
+                           # median is lifted back up (defect D: lunge hunch).
+DEATH_TALL_RATIO = 1.25    # a death frame taller than this * idle-median height
+                           # is a thin-limbed rear-up stealing the global scale
+                           # (it sets the sheet's tallest frame, squashing every
+                           # standing frame) -> cap it so the LIVING creature
+                           # fills the cell. Only bites an egregious rear-up.
 
 # per-sequence playback (frame count fixed at PER_ROW)
 SEQ = {
@@ -109,6 +131,124 @@ def round_to(v, m):
     return max(m, int(round(v / m)) * m)
 
 
+def _alpha_area(img):
+    return int((np.asarray(img.getchannel("A")) > 16).sum())
+
+
+def _bbox_h(img):
+    b = img.getchannel("A").getbbox()
+    return (b[3] - b[1]) if b else 0
+
+
+def repair_death_specks(frames, min_frac=DEATH_MIN_FRAC):
+    """Hold-previous repair for a broken death frame (defect A).
+
+    A death sequence collapses, so frames legitimately shrink — but the
+    generator (or an over-aggressive chroma-key on a collapse pose) now and
+    then emits ONE near-empty SPECK frame sandwiched between valid poses, so
+    the creature blinks out of existence for a single frame. Detect any frame
+    whose opaque area falls below `min_frac` of the row's valid-frame median
+    and replace it with a copy of the nearest preceding valid frame (forward-
+    fill; back-fill from the first valid frame when the speck leads the row).
+    The corpse stays on screen and the collapse reads smoothly. Pure pixel
+    arithmetic — deterministic, pose-free, and a no-op on a clean row.
+    """
+    areas = [_alpha_area(f) for f in frames]
+    valid = sorted(a for a in areas if a > 0)
+    if len(valid) < 2:
+        return frames
+    med = valid[len(valid) // 2]
+    floor = max(1, int(min_frac * med))
+    # seed from the first valid frame so a leading speck back-fills forward
+    last_good = next((i for i, a in enumerate(areas) if a >= floor), None)
+    if last_good is None:
+        return frames
+    out = list(frames)
+    for i, a in enumerate(areas):
+        if a >= floor:
+            last_good = i
+        else:
+            out[i] = out[last_good].copy()
+            print(f"  death-repair: frame {i + 1} area {a} < floor {floor} "
+                  f"({min_frac:.0%} of median {med}) -> held frame {last_good + 1}")
+    return out
+
+
+def equalize_action_frame_height(cells, tall_tol=ACTION_TALL_TOL,
+                                 short_floor=ACTION_SHORT_FLOOR):
+    """Rein in per-frame HEIGHT swings in the action rows (attack/hit).
+
+    PASS 1b equalizes AREA and 1c matches each phase's MEDIAN height to idle,
+    but neither controls an individual frame whose silhouette HEIGHT swings
+    with the pose. Two cases:
+
+      C (tall recoil): a hit-recoil rears tall — a size pulse UP. Shrink any
+        frame taller than tall_tol * phase-median down to the ceiling.
+
+      D (short frame): a frame shorter than short_floor * phase-median is only
+        lifted when it is ALSO narrow (width <= phase-median width) — a
+        genuinely small-scale draw. A short-but-WIDE frame is a horizontal
+        lunge (the creature reaching forward), not an undersize; enlarging it
+        would over-inflate the pose AND balloon the cell width, so it is left
+        alone. This is the distinction a height-only rule misses.
+
+    Uniform scale; bottom-anchored downstream so feet stay planted.
+    """
+    heights = [_bbox_h(c) for c in cells]
+    widths = [c.size[0] for c in cells]  # cells are pre-cropped to content
+    nz = sorted(h for h in heights if h > 0)
+    if len(nz) < 2:
+        return cells
+    med = nz[len(nz) // 2]
+    wmed = sorted(widths)[len(widths) // 2]
+    out = []
+    for c, h in zip(cells, heights):
+        if h <= 0:
+            out.append(c)
+            continue
+        f = 1.0
+        if h > tall_tol * med:
+            f = (tall_tol * med) / h
+        elif h < short_floor * med and c.size[0] <= wmed:
+            f = min((short_floor * med) / h, 1.15)  # cap the lift
+        if abs(f - 1.0) >= 0.04:
+            c = c.resize((max(1, round(c.size[0] * f)),
+                          max(1, round(c.size[1] * f))), Image.LANCZOS)
+        out.append(c)
+    return out
+
+
+def cap_death_rearup(death_cells, idle_cells, ratio=DEATH_TALL_RATIO):
+    """Stop a thin-limbed death rear-up from stealing the whole-sheet scale.
+
+    The global scale fits the TALLEST frame into the cell, so a death frame
+    where the creature rears back with branches / antlers / arms thrown
+    straight up — a bounding box far taller than the standing body but made of
+    thin extremities, not mass — becomes the tallest frame and shrinks every
+    other frame, leaving the living creature rendered small with dead space
+    above it (sporepod-blightcaller: rear-up 1.74x idle squashed idle to 53%
+    of the cell). Cap each death frame's height at `ratio` * idle-median
+    height; a frame over the cap is shrunk uniformly (bottom-anchored). The cap
+    only bites an EGREGIOUS rear-up — most creatures rear <=1.2x and pass
+    through untouched — and never enlarges the natural sub-idle collapse.
+    """
+    ih = sorted(h for c in idle_cells if (h := _bbox_h(c)) > 0)
+    if not ih:
+        return death_cells
+    cap = ih[len(ih) // 2] * ratio
+    out = []
+    for c in death_cells:
+        h = _bbox_h(c)
+        if h > cap:
+            f = cap / h
+            print(f"  death-cap: frame height {h} > {cap:.0f} "
+                  f"({ratio:.2f}x idle median) -> x{f:.2f}")
+            c = c.resize((max(1, round(c.size[0] * f)),
+                          max(1, round(c.size[1] * f))), Image.LANCZOS)
+        out.append(c)
+    return out
+
+
 def _find_repo_root():
     """Walk up from this script to the dir containing package.json — robust to
     where the pipeline lives in the tree."""
@@ -138,6 +278,13 @@ def main():
     for anim in ANIMS:
         frames = load_frames(cdir, anim)
         rows[anim] = [fr.crop(content_bbox(fr)) for fr in frames]
+
+    # 1a. DEATH SPECK REPAIR (defect A). Hold the previous valid frame in
+    # place of any near-empty collapse frame so the creature never blinks out
+    # mid-death. Runs FIRST — death is excluded from every size pass below, so
+    # this is the only stage that touches it, and the held frame (a copy of a
+    # frame already in the union) cannot enlarge the global scale.
+    rows["death"] = repair_death_specks(rows["death"])
 
     # 1b. LOOP-PHASE SIZE EQUALIZATION (idle, move). A walk/idle cycle plays
     # in place, so every frame must read the SAME size — but the generator
@@ -169,6 +316,39 @@ def main():
                                   max(1, round(c.size[1] * f))), Image.LANCZOS)
             fixed.append(c)
         rows[anim] = fixed
+
+    # 1c. CROSS-PHASE size match. The within-phase pass keeps each animation
+    # internally consistent, but a phase's overall scale can still drift — a
+    # lunge/fire phase fills its bbox more, so the creature reads BIGGER in
+    # attack than in idle. Scale each non-idle upright phase so its median bbox
+    # HEIGHT matches idle's (the standing reference). Height tracks the body
+    # better than area here, which a projectile / spread pose inflates. Clamped
+    # gentle [0.90,1.10] so a real lunge/extension isn't crushed. Death excluded.
+    def _med_h(cells):
+        hs = [b[3] - b[1] for b in (c.getchannel("A").getbbox() for c in cells) if b]
+        return sorted(hs)[len(hs) // 2] if hs else 0
+    ref_h = _med_h(rows["idle"])
+    if ref_h > 0:
+        for anim in ("move", "attack", "hit"):
+            ch = _med_h(rows[anim])
+            if ch <= 0:
+                continue
+            f = min(1.10, max(0.90, ref_h / ch))
+            if abs(f - 1.0) >= 0.04:
+                rows[anim] = [c.resize((max(1, round(c.size[0] * f)),
+                                        max(1, round(c.size[1] * f))), Image.LANCZOS)
+                              for c in rows[anim]]
+
+    # 1d. ACTION HEIGHT COHERENCE (defects C/D). The passes above align each
+    # phase's MEDIAN; this caps the per-frame HEIGHT pulse a tall recoil / short
+    # lunge still carries. Runs last on attack/hit so it is the final word.
+    for anim in ("attack", "hit"):
+        rows[anim] = equalize_action_frame_height(rows[anim])
+
+    # 1e. DEATH REAR-UP CAP (defect B, root cause). Reins a thin-limbed rear-up
+    # so it cannot define the global scale and squash the living creature. Uses
+    # the FINAL idle heights, so it runs after the standing-phase passes above.
+    rows["death"] = cap_death_rearup(rows["death"], rows["idle"])
 
     crops = [c for anim in ANIMS for c in rows[anim]]
 

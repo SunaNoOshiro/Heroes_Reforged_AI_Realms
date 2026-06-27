@@ -63,6 +63,22 @@ generation (and re-runnable from existing scratch rows with no `image_gen`):
 - `normalize_scale.py` — torso-mass per-frame sizing, natural-collapse death
   (tunable via `NORM_DEATH_MODE` / `NORM_DEATH_CAP`), and height-equalize to
   rein in tall-pose outliers.
+- `to_pack.py` (final pack authority, so it owns the last-word guards) —
+  **death-speck hold-previous repair** (`DEATH_MIN_FRAC`): a death frame whose
+  opaque area drops below the row's valid-frame median (a generator/chroma
+  speck that would blink the creature out mid-collapse) is replaced by a copy
+  of the nearest valid frame; **action-frame height coherence**
+  (`ACTION_TALL_TOL` / `ACTION_SHORT_FLOOR`): a hit-recoil taller than the
+  phase median is reined in, and a frame both short *and* narrow is lifted —
+  but a short-but-wide horizontal lunge is left alone (not an undersize);
+  **death rear-up cap** (`DEATH_TALL_RATIO`): a thin-limbed death rear-up
+  (branches/antlers thrown up) whose bbox runs taller than 1.25× the idle
+  median is the TALLEST frame and would set the whole-sheet scale, squashing
+  every standing frame (sporepod's 1.74× rear-up left idle filling only 53% of
+  the cell) — so it is capped, and the living creature fills the cell; plus
+  `PAD_FRAC` top headroom so the tallest rear-up/recoil frame never kisses the
+  cell edge. These run on the resampled six frames, so a re-pack from existing
+  scratch rows fixes a shipped sheet with no `image_gen`.
 - `chroma_key.py` — chroma-type-aware spill despill (magenta full-body;
   green/blue edge-only so foliage is preserved) + interior hole-fill.
 - `slice_row.py` — edge-bleed sweep on the valley-cut fallback.
