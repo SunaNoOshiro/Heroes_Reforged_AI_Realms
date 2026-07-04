@@ -33,6 +33,7 @@ const DIAGRAMS_DIR = join(ARCH_DIR, "diagrams");
 const SCREEN_PACKAGES_DIR = join(ARCH_DIR, "wiki", "screens");
 const TASKS_DIR = join(REPO_ROOT, "tasks");
 const PACKS_DIR = join(REPO_ROOT, "resources", "packs");
+const DELIVERABLES = join(REPO_ROOT, "docs", "planning", "mvp-asset-deliverables.json");
 const OUTPUT = join(ARCH_DIR, "architecture-wiki.html");
 
 function prettifyModule(name) {
@@ -442,7 +443,166 @@ function titleizeSlug(slug) {
     .join(" ");
 }
 
-async function readAssetPacks() {
+// ---------------------------------------------------------------------------
+// Unit roster — base → upgrade relationships + tier, mined from the COMMITTED
+// asset deliverables manifest (docs/planning/mvp-asset-deliverables.json). Its
+// `creature-sprite` entries carry `_tier`, `_subject.name`, and a human `_desc`
+// ("T4 upgrade. Cinder Knight variant…", "The evolved …", "multi-color variant
+// of phoenix"). We derive, per creature:
+//   - name       (from `_subject.name`, falls back to titleized slug)
+//   - klass      ('base' | 'upgrade' | 'variant')
+//   - variantOf  (base sprite stem, for multi-color variant forms)
+//   - tier       (raw `_tier`; the real 1-7 game tier for emberwild —
+//                 floralis/mycora use 1/2 only as a base/upgrade pair index,
+//                 so the renderer never prints `_tier` as a tier number)
+// Nothing here is invented: every field is read straight from the manifest.
+// ---------------------------------------------------------------------------
+const UPGRADE_DESC_RE = /\b(upgrade|upgraded|evolved|evolution|ascended)\b|tier[\s-]?2/i;
+const VARIANT_OF_RE = /variant of ([a-z][a-z0-9_]+)/i;
+
+// Presentation-size class, mined from the creature's `_desc`/archetype prose.
+// The sprites themselves are height-normalized (every body fills the 144px
+// cell), so relative size is NOT in the art — it's a display heuristic keyed on
+// the design descriptions ("huge", "colossus", "mounted", "wolf-sized",
+// "knee-high", …). S is reserved for genuinely tiny units so ordinary humanoids
+// stay the M baseline; within a pair the upgrade/variant never renders smaller
+// than its base (see the propagation in readAssetPacks). Adjust the buckets or
+// the per-unit result freely — nothing downstream depends on the exact value.
+const SIZE_XL_RE = /\b(colossus|colossal|titan|titanic|titanbloom|fortress|juggernaut|behemoth|gargantuan|huge|elephantine)\b/i;
+const SIZE_L_RE  = /\b(towering|massive|large|hulking|mounted|warhorse|barding|wolf-sized|quadruped|beast|siege|wingspan|guardian)\b|tower shield/i;
+const SIZE_S_RE  = /\b(tiny|knee-high|diminutive)\b/i;
+const SIZE_RANK = { S: 0, M: 1, L: 2, XL: 3 };
+function sizeClassFor(text) {
+  const t = text || "";
+  if (SIZE_XL_RE.test(t)) return "XL";
+  if (SIZE_L_RE.test(t)) return "L";
+  if (SIZE_S_RE.test(t)) return "S";
+  return "M";
+}
+function maxSize(a, b) {
+  return (SIZE_RANK[a] ?? 1) >= (SIZE_RANK[b] ?? 1) ? (a || "M") : (b || "M");
+}
+
+function classifyUnit(stem, desc) {
+  const d = desc || "";
+  const vm = VARIANT_OF_RE.exec(d);
+  if (vm) return { klass: "variant", variantOf: vm[1].replace(/_/g, "-") };
+  if (UPGRADE_DESC_RE.test(d) || /[-_]upgrade$/.test(stem)) {
+    return { klass: "upgrade", variantOf: null };
+  }
+  return { klass: "base", variantOf: null };
+}
+
+async function readUnitRoster() {
+  const byStem = new Map(); // hyphenated sprite stem -> roster entry
+  const order = [];         // sprite stems in manifest order (base→upgrade adjacency)
+  if (!existsSync(DELIVERABLES)) return { byStem, order };
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(DELIVERABLES, "utf8"));
+  } catch (_err) {
+    console.warn("  WARN: could not parse " + repoRelative(DELIVERABLES) + " (unit roster will be empty)");
+    return { byStem, order };
+  }
+
+  const visit = (node) => {
+    if (Array.isArray(node)) {
+      for (const x of node) visit(x);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    if (node._role === "creature-sprite" && typeof node.path === "string") {
+      const stem = node.path.split("/").pop().replace(/\.png$/, "");
+      if (!byStem.has(stem)) {
+        const desc = typeof node._desc === "string" ? node._desc : "";
+        const { klass, variantOf } = classifyUnit(stem, desc);
+        const archetype = node._test_archetype
+          || (typeof node._subject?.archetype === "string" ? node._subject.archetype.split(",")[0].trim() : "");
+        byStem.set(stem, {
+          stem,
+          name: node._subject?.name || titleizeSlug(stem),
+          tier: Number.isInteger(node._tier) ? node._tier : null,
+          archetype,
+          klass,
+          variantOf,
+          size: sizeClassFor(desc + " " + archetype + " " + stem.replace(/-/g, " ")),
+        });
+        order.push(stem);
+      }
+    }
+    for (const k of Object.keys(node)) {
+      const v = node[k];
+      if (v && typeof v === "object") visit(v);
+    }
+  };
+  visit(manifest);
+  return { byStem, order };
+}
+
+// Group a pack's subjects into base → upgrade chains (+ multi-color variants),
+// driven entirely by the roster. Returns ID-reference groups (no embedded
+// subject objects) so the payload never duplicates a subject. The client
+// resolves stems back to subjects via the pack's `subjects` array.
+function buildUnitGroups(subjects, roster) {
+  const present = new Set(subjects.map((s) => s.id));
+  const groups = [];
+  const groupByBase = new Map(); // base stem -> group
+  let openBase = null;           // most recent base group awaiting its upgrade
+
+  // Pass 1 — bases and upgrades, in manifest order. RELIES ON the manifest
+  // invariant that within each faction block every base is immediately followed
+  // by its own upgrade (verified for all 47 units). `openBase` therefore pairs
+  // an upgrade to the base that opened just before it. We deliberately do NOT
+  // tier-match (emberwild base+upgrade share `_tier`, but floralis/mycora use
+  // `_tier` 1/2 as a pair index, so an equality check would wrongly split them).
+  // If the manifest order ever interleaves two bases before an upgrade, the
+  // stray upgrade simply trails as its own group (Pass-3 fallback) rather than
+  // being dropped.
+  for (const stem of roster.order) {
+    if (!present.has(stem)) continue;
+    const e = roster.byStem.get(stem);
+    if (e.klass === "variant") continue;
+    if (e.klass === "upgrade") {
+      if (openBase && !openBase.upgrade) {
+        openBase.upgrade = stem;
+        openBase = null;
+      } else {
+        const g = { tier: e.tier, base: stem, upgrade: null, variants: [] };
+        groups.push(g);
+      }
+    } else {
+      const g = { tier: e.tier, base: stem, upgrade: null, variants: [] };
+      groups.push(g);
+      groupByBase.set(stem, g);
+      openBase = g;
+    }
+  }
+
+  // Pass 2 — multi-color variants attach to their base group.
+  for (const stem of roster.order) {
+    if (!present.has(stem)) continue;
+    const e = roster.byStem.get(stem);
+    if (e.klass !== "variant") continue;
+    const g = e.variantOf ? groupByBase.get(e.variantOf) : null;
+    if (g) g.variants.push(stem);
+    else groups.push({ tier: e.tier, base: stem, upgrade: null, variants: [] });
+  }
+
+  // Pass 3 — any subject with no roster entry trails as its own group, so the
+  // gallery still lists every asset even if the manifest falls out of sync.
+  const placed = new Set();
+  for (const g of groups) {
+    placed.add(g.base);
+    if (g.upgrade) placed.add(g.upgrade);
+    for (const v of g.variants) placed.add(v);
+  }
+  for (const s of subjects) {
+    if (!placed.has(s.id)) groups.push({ tier: null, base: s.id, upgrade: null, variants: [] });
+  }
+  return groups;
+}
+
+async function readAssetPacks(roster) {
   if (!existsSync(PACKS_DIR)) return [];
 
   const packDirs = (await readdir(PACKS_DIR, { withFileTypes: true }))
@@ -551,7 +711,41 @@ async function readAssetPacks() {
       .filter((s) => s.iconDataUrl || s.portraitDataUrl || s.spriteDataUrl || s.spriteHiqDataUrl || s.animationText)
       .sort((a, b) => a.id.localeCompare(b.id));
 
-    packs.push({ id: packId, title: titleizeSlug(packId), subjects });
+    // Decorate each subject with its roster identity (display name + base /
+    // upgrade / variant class + raw presentation-size) so the gallery can label
+    // and scale cards.
+    for (const s of subjects) {
+      const entry = roster.byStem.get(s.id);
+      if (entry) {
+        s.unitName = entry.name;
+        s.klass = entry.klass;
+        s.tier = entry.tier;
+        s.sizeRaw = entry.size;
+      }
+    }
+
+    const unitGroups = buildUnitGroups(subjects, roster);
+
+    // Propagate size within each pair: an upgrade or variant never renders
+    // smaller than its base (upgrades whose prose omits a size word inherit the
+    // base's class; recolor variants match the base).
+    const subjById = new Map(subjects.map((s) => [s.id, s]));
+    for (const g of unitGroups) {
+      const base = subjById.get(g.base);
+      const baseSize = (base && base.sizeRaw) || "M";
+      if (base) base.sizeClass = baseSize;
+      if (g.upgrade) {
+        const up = subjById.get(g.upgrade);
+        if (up) up.sizeClass = maxSize(up.sizeRaw || "M", baseSize);
+      }
+      for (const v of g.variants) {
+        const vs = subjById.get(v);
+        if (vs) vs.sizeClass = maxSize(vs.sizeRaw || "M", baseSize);
+      }
+    }
+    for (const s of subjects) if (!s.sizeClass) s.sizeClass = s.sizeRaw || "M";
+
+    packs.push({ id: packId, title: titleizeSlug(packId), subjects, unitGroups });
   }
 
   return packs;
@@ -1127,6 +1321,85 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
     .anim-grid:has(canvas[data-quality="hiq"]) {
       grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     }
+    /* ---- Assets overview gallery (Assets-tab landing page) ---- */
+    .unit-gallery { padding: 24px 40px; max-width: 1680px; margin: 0 auto; color: #2c3e50; }
+    .unit-gallery .gallery-intro {
+      font-size: 12px; color: #6b6b8a; margin: 0 0 22px; line-height: 1.5;
+      background: #faf8ff; border: 1px solid #ece6f7; border-radius: 6px; padding: 12px 14px;
+    }
+    .unit-gallery h2 {
+      font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #4a3f7a;
+      margin: 30px 0 14px; border-bottom: 1px solid #e0d8f0; padding-bottom: 6px;
+    }
+    .unit-gallery h2:first-of-type { margin-top: 0; }
+    .unit-gallery h2 .pack-count { float: right; font-size: 10px; color: #b3a4dd; letter-spacing: 1px; }
+    /* Responsive grid of uniform pair-cells — several pairs per row on wide
+       screens instead of one full-width row each. */
+    .pack-units {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px; align-items: start;
+    }
+    .unit-pair {
+      display: flex; flex-direction: column; gap: 10px;
+      background: #faf8ff; border: 1px solid #ece6f7; border-radius: 8px; padding: 12px;
+    }
+    .unit-pair-main { display: flex; align-items: stretch; justify-content: center; gap: 10px; }
+    .unit-pair-main .unit-card { flex: 1 1 0; min-width: 0; }
+    .unit-arrow { align-self: center; font-size: 20px; color: #b3a4dd; font-weight: 700; flex: 0 0 auto; }
+    .unit-variants {
+      display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+      margin-top: 2px; padding-top: 10px; border-top: 1px dashed #d8cfee;
+    }
+    .unit-variants-label {
+      font-size: 8px; letter-spacing: 2px; text-transform: uppercase; color: #b3a4dd; align-self: center;
+    }
+    .unit-card {
+      background: #fff; border: 1px solid #e0d8f0; border-radius: 6px; padding: 10px 12px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 150px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .unit-card.is-upgrade { border-color: #d9c7a4; background: #fffdf7; }
+    .unit-card.is-variant { padding: 8px; min-width: 116px; gap: 4px; }
+    .unit-card canvas, .unit-card img.unit-still { cursor: pointer; display: block; }
+    /* A fixed-height slot with the sprite bottom-aligned to a common ground
+       line; per-size canvas heights make bigger creatures render bigger while
+       every unit's feet sit on the same baseline. Width follows from height
+       (sprites are height-normalized); the browser smooths the downscale. */
+    .unit-anim-slot {
+      height: 132px; width: 100%; display: flex; align-items: flex-end; justify-content: center;
+      background:
+        linear-gradient(45deg, #eee 25%, transparent 25%),
+        linear-gradient(-45deg, #eee 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eee 75%),
+        linear-gradient(-45deg, transparent 75%, #eee 75%);
+      background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      border: 1px solid #ccc; border-radius: 4px;
+    }
+    .unit-card.is-variant .unit-anim-slot { height: 108px; }
+    .unit-card canvas, .unit-card img.unit-still {
+      width: auto; max-width: 100%; image-rendering: auto;
+    }
+    .unit-card img.unit-still { object-fit: contain; }
+    /* Presentation-size buckets (see sizeClassFor in the generator). */
+    .unit-card[data-size="S"]  canvas, .unit-card[data-size="S"]  img.unit-still { height: 74px; }
+    .unit-card[data-size="M"]  canvas, .unit-card[data-size="M"]  img.unit-still { height: 92px; }
+    .unit-card[data-size="L"]  canvas, .unit-card[data-size="L"]  img.unit-still { height: 112px; }
+    .unit-card[data-size="XL"] canvas, .unit-card[data-size="XL"] img.unit-still { height: 132px; }
+    /* Variants render a step smaller so the base/upgrade pair stays the focus. */
+    .unit-card.is-variant[data-size="S"]  canvas { height: 66px; }
+    .unit-card.is-variant[data-size="M"]  canvas { height: 80px; }
+    .unit-card.is-variant[data-size="L"]  canvas { height: 96px; }
+    .unit-card.is-variant[data-size="XL"] canvas { height: 108px; }
+    .unit-card .unit-name { font-weight: 700; color: #2c3e50; font-size: 12px; text-align: center; }
+    .unit-card.is-variant .unit-name { font-size: 10px; }
+    .unit-card .unit-tag {
+      font-size: 8px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 700;
+      color: #6f63a6; background: #efe9fb; border-radius: 10px; padding: 2px 8px;
+    }
+    .unit-card.is-upgrade .unit-tag { color: #9a7b2e; background: #f6edd6; }
+    .unit-card.is-variant .unit-tag { color: #2e7d7a; background: #d9f0ef; }
+    .unit-card .unit-info { font-size: 9px; font-family: monospace; color: #999; text-align: center; }
     .assets-empty {
       padding: 60px;
       color: #888;
@@ -1521,6 +1794,13 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         this.renderCount = 0;
         this.history = [];
         this.historyIndex = -1;
+        // Monotonic view token: every stopAnimations() bumps it so async
+        // image.onload callbacks from a torn-down view abort instead of
+        // resurrecting a stale ticker. Increment-only → no nondeterminism.
+        this._viewGen = 0;
+        // Set only while replaying a history entry, so the seed-default view
+        // that switchMode() shows does not push a spurious history record.
+        this._restoring = false;
       }
       init() {
         document.getElementById('count-docs').textContent = PAYLOAD.docOrder.length;
@@ -1633,6 +1913,9 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         return out;
       }
       pushHistory(mode, id) {
+        // While replaying history, switchMode() shows a seed-default view whose
+        // show*() would otherwise inject a bogus entry and corrupt the stack.
+        if (this._restoring) return;
         this.historyIndex++;
         this.history = this.history.slice(0, this.historyIndex);
         this.history.push({ mode, id });
@@ -1653,6 +1936,15 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         this.updateHistoryBtns();
       }
       navigateToHistoryEntry(entry) {
+        // Guard the whole replay: any switchMode() seeding below must not push.
+        this._restoring = true;
+        try {
+          this._navigateToHistoryEntry(entry);
+        } finally {
+          this._restoring = false;
+        }
+      }
+      _navigateToHistoryEntry(entry) {
         if (entry.mode === 'docs') {
           if (this.mode !== 'docs') this.switchMode('docs');
           this.showDocDirect(entry.id);
@@ -1667,7 +1959,9 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           this.showTaskDirect(entry.id);
         } else if (entry.mode === 'assets') {
           if (this.mode !== 'assets') this.switchMode('assets');
-          this.showAssetDirect(entry.id);
+          if (entry.id === '__index__') this.showAssetIndexDirect();
+          else if (entry.id === '__pipeline__') this.showAssetPipelineDirect();
+          else this.showAssetDirect(entry.id);
         }
       }
       updateHistoryBtns() {
@@ -1701,9 +1995,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           const first = PAYLOAD.tasksIndex?.categories[0]?.tasks[0];
           if (first) this.showTask(first);
         } else if (mode === 'assets') {
-          const firstPack = PAYLOAD.assetPacks?.[0];
-          const firstSubject = firstPack?.subjects?.[0];
-          if (firstSubject) this.showAsset(firstPack.id + '/' + firstSubject.id);
+          if (PAYLOAD.assetPacks && PAYLOAD.assetPacks.length) this.showAssetIndex();
           else document.getElementById('content').innerHTML = '<div class="assets-empty">No asset packs found</div>';
         } else {
           const first = PAYLOAD.screens[0]?.id;
@@ -1765,7 +2057,18 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
             nav.innerHTML = '<div class="empty">No asset packs found</div>';
             return;
           }
-          // Top-of-nav: pipeline overview entry (not a real asset — a docs page).
+          // Top-of-nav: overview (landing) + pipeline entries (not real assets).
+          const overviewTitle = document.createElement('div');
+          overviewTitle.className = 'nav-section-title';
+          overviewTitle.textContent = 'Overview';
+          nav.appendChild(overviewTitle);
+          const overviewBtn = document.createElement('button');
+          overviewBtn.className = 'nav-btn';
+          overviewBtn.dataset.assetId = '__index__';
+          overviewBtn.textContent = 'All units (animated)';
+          overviewBtn.onclick = () => this.showAssetIndex();
+          nav.appendChild(overviewBtn);
+
           const pipelineTitle = document.createElement('div');
           pipelineTitle.className = 'nav-section-title';
           pipelineTitle.textContent = 'Reference';
@@ -1965,9 +2268,17 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         this.attachInternalLinks(content);
       }
       stopAnimations() {
-        if (!this._animTimers) return;
-        for (const id of this._animTimers) cancelAnimationFrame(id);
-        this._animTimers = [];
+        // Invalidate any in-flight image.onload callbacks from the view being
+        // torn down (they compare against this token and bail if it moved).
+        this._viewGen++;
+        if (this._animTimers) {
+          for (const id of this._animTimers) cancelAnimationFrame(id);
+          this._animTimers = [];
+        }
+        // Halt the shared overview-gallery ticker and drop its players.
+        this._galleryTicking = false;
+        if (this._galleryRaf) { cancelAnimationFrame(this._galleryRaf); this._galleryRaf = 0; }
+        this._galleryPlayers = [];
       }
       findAssetSubject(id) {
         if (!id || !PAYLOAD.assetPacks) return null;
@@ -1983,11 +2294,123 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       showAsset(id) {
         if (!id) return;
         this.pushHistory('assets', id);
+        if (id === '__index__') {
+          this.showAssetIndexDirect();
+          return;
+        }
         if (id === '__pipeline__') {
           this.showAssetPipelineDirect();
           return;
         }
         this.showAssetDirect(id);
+      }
+      showAssetIndex() {
+        this.pushHistory('assets', '__index__');
+        this.showAssetIndexDirect();
+      }
+      showAssetIndexDirect() {
+        this.stopAnimations();
+        this.currentId = '__index__';
+        this.cleanupDescription();
+        this.markActive('data-asset-id', '__index__');
+        document.getElementById('title').textContent = 'All units';
+        document.getElementById('subtitle').textContent = 'combined all-frames loop per unit · base → upgrade';
+        document.getElementById('source-link').style.display = 'none';
+        const content = document.getElementById('content');
+        content.classList.remove('has-mockup');
+
+        const packs = PAYLOAD.assetPacks || [];
+        const totalUnits = packs.reduce((n, p) => n + p.subjects.length, 0);
+        const parts = [];
+        parts.push('<div class="unit-gallery">');
+        parts.push(
+          '<div class="gallery-intro">' +
+          '<strong>' + totalUnits + ' units</strong> across ' + packs.length + ' faction pack(s). ' +
+          'Each card loops every frame of its sprite sheet end-to-end ' +
+          '(idle → move → attack → hit → death). Pairs read ' +
+          '<strong>base → upgrade</strong>; multi-color variants sit below, and ' +
+          'creatures are scaled by their in-world size. Click any unit to open its full asset page.' +
+          '</div>'
+        );
+
+        // Collect every canvas spec so a single shared ticker drives them all.
+        const specs = [];
+        for (const pack of packs) {
+          const subjById = new Map(pack.subjects.map((s) => [s.id, s]));
+          const groups = (pack.unitGroups && pack.unitGroups.length)
+            ? pack.unitGroups
+            : pack.subjects.map((s) => ({ tier: null, base: s.id, upgrade: null, variants: [] }));
+          parts.push(
+            '<h2>' + escHtml(pack.title) +
+            '<span class="pack-count">' + pack.subjects.length + ' units</span></h2>'
+          );
+          parts.push('<div class="pack-units">');
+          for (const g of groups) {
+            const base = subjById.get(g.base);
+            if (!base) continue;
+            const upgrade = g.upgrade ? subjById.get(g.upgrade) : null;
+            parts.push('<div class="unit-pair">');
+            parts.push('<div class="unit-pair-main">');
+            parts.push(this.renderUnitCard(pack.id, base, 'base', specs));
+            if (upgrade) {
+              parts.push('<div class="unit-arrow" title="upgrades to">→</div>');
+              parts.push(this.renderUnitCard(pack.id, upgrade, 'upgrade', specs));
+            }
+            parts.push('</div>');
+            const variants = (g.variants || []).map((v) => subjById.get(v)).filter(Boolean);
+            if (variants.length) {
+              parts.push('<div class="unit-variants">');
+              parts.push('<div class="unit-variants-label">variants</div>');
+              for (const vsub of variants) parts.push(this.renderUnitCard(pack.id, vsub, 'variant', specs));
+              parts.push('</div>');
+            }
+            parts.push('</div>');
+          }
+          parts.push('</div>');
+        }
+        parts.push('</div>');
+        content.innerHTML = parts.join('');
+
+        // Wire click-through to each unit's detail page.
+        content.querySelectorAll('.unit-card[data-open]').forEach((card) => {
+          card.onclick = () => this.showAsset(card.dataset.open);
+        });
+        this.startGalleryPlayback(specs);
+      }
+      renderUnitCard(packId, subject, klass, specs) {
+        const fullId = packId + '/' + subject.id;
+        const name = subject.unitName || subject.title || subject.id;
+        const tag = klass === 'upgrade' ? 'Upgrade' : klass === 'variant' ? 'Variant' : 'Base';
+        // Animation metadata line (real per-unit data — never gameplay stats).
+        let info = '';
+        let canPlay = false;
+        if (subject.animationText && subject.spriteDataUrl) {
+          try {
+            const anim = JSON.parse(subject.animationText);
+            const fw = anim.frameSize?.width || 0;
+            const fh = anim.frameSize?.height || 0;
+            const seqs = anim.sequences || {};
+            const seqNames = Object.keys(seqs);
+            const totalFrames = seqNames.reduce((n, k) => n + (Array.isArray(seqs[k].frames) ? seqs[k].frames.length : 0), 0);
+            info = fw + '×' + fh + ' · ' + totalFrames + 'f · ' + seqNames.length + ' anims';
+            canPlay = totalFrames > 0;
+          } catch (_) { info = ''; }
+        }
+        const visual = canPlay
+          ? '<canvas data-anim-for="' + escAttr(fullId) + '"></canvas>'
+          : (subject.iconDataUrl || subject.portraitDataUrl || subject.spriteDataUrl)
+            ? '<img class="unit-still" src="' + escAttr(subject.iconDataUrl || subject.portraitDataUrl || subject.spriteDataUrl) + '" alt="' + escAttr(name) + '">'
+            : '<div class="unit-info">no sprite</div>';
+        if (canPlay) specs.push({ id: fullId, subject });
+        const size = subject.sizeClass || 'M';
+        return (
+          '<div class="unit-card is-' + klass + '" data-size="' + escAttr(size) + '" data-open="' + escAttr(fullId) + '" title="open ' + escAttr(name) + '">' +
+          '<div class="unit-anim-slot">' + visual + '</div>' +
+          '<div class="unit-name">' + escHtml(name) + '</div>' +
+          '<div class="unit-tag">' + escHtml(tag) + '</div>' +
+          (info ? '<div class="unit-info">' + escHtml(info) + '</div>' : '') +
+          '</div>'
+        );
       }
       showAssetPipeline() {
         this.pushHistory('assets', '__pipeline__');
@@ -2207,8 +2630,10 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         const RESTART_HOLD_MS = 800;
         const runtimeFw = anim.frameSize?.width || 64;
         const runtimeFh = anim.frameSize?.height || 64;
+        const gen = this._viewGen; // abort late onloads if the view changed
 
         const animateOnImage = (img, quality) => {
+          if (gen !== this._viewGen) return; // navigated away while decoding
           // Hi-Q sprites are 2× runtime per the uniform-downscale invariant
           // enforced by assets:assemble (ratio_w == ratio_h, integer).
           // Runtime canvas uses animset.frameSize directly; hi-Q doubles it.
@@ -2284,6 +2709,85 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
           const imgHiq = new Image();
           imgHiq.onload = () => animateOnImage(imgHiq, 'hiq');
           imgHiq.src = hiqUrl;
+        }
+      }
+      buildFullQueue(anim) {
+        // One continuous loop over EVERY frame of the sheet, in playable order:
+        // idle → move → attack → hit → death (then any extra sequences). Each
+        // frame holds for its own sequence's fps so the combined clip reads as
+        // the unit's whole animation set on a seamless loop.
+        const queue = [];
+        const seqs = (anim && anim.sequences) || {};
+        const ORDER = ['idle', 'move', 'attack', 'hit', 'death'];
+        const names = Object.keys(seqs);
+        const ordered = ORDER.filter((n) => seqs[n]).concat(names.filter((n) => !ORDER.includes(n)));
+        for (const n of ordered) {
+          const seq = seqs[n];
+          if (!seq || !Array.isArray(seq.frames)) continue;
+          const dur = 1000 / Math.max(1, seq.fps || 8);
+          for (const f of seq.frames) queue.push({ frame: f, duration: dur });
+        }
+        return queue;
+      }
+      _drawGalleryFrame(p, qi) {
+        const f = p.queue[qi].frame;
+        const sx = (f % p.cols) * p.fw;
+        const sy = Math.floor(f / p.cols) * p.fh;
+        p.ctx.clearRect(0, 0, p.fw, p.fh);
+        p.ctx.drawImage(p.img, sx, sy, p.fw, p.fh, 0, 0, p.fw, p.fh);
+      }
+      _ensureGalleryTicker(scale, gen) {
+        if (gen !== this._viewGen) return; // view was torn down mid-load
+        if (this._galleryTicking) return;
+        this._galleryTicking = true;
+        const tick = (t) => {
+          if (!this._galleryTicking || gen !== this._viewGen) return;
+          for (const p of this._galleryPlayers) {
+            if (!p.lastSwap) p.lastSwap = t;
+            const prev = p.queue[(p.idx - 1 + p.queue.length) % p.queue.length];
+            if (t - p.lastSwap >= prev.duration / scale) {
+              p.lastSwap = t;
+              this._drawGalleryFrame(p, p.idx);
+              p.idx = (p.idx + 1) % p.queue.length;
+            }
+          }
+          this._galleryRaf = requestAnimationFrame(tick);
+        };
+        this._galleryRaf = requestAnimationFrame(tick);
+      }
+      startGalleryPlayback(specs) {
+        // All overview canvases share ONE rAF loop — 47 self-scheduling loops
+        // would thrash; a single ticker advancing each player is far cheaper.
+        // showAssetIndexDirect() called stopAnimations() first, so capture the
+        // post-teardown token: late onloads from a PRIOR view see a newer token
+        // (set by the next stopAnimations) and abort instead of resurrecting.
+        this._galleryPlayers = [];
+        const gen = this._viewGen;
+        const GALLERY_FPS_SCALE = 0.9; // a hair under native so motion reads
+        const content = document.getElementById('content');
+        for (const spec of specs) {
+          let anim;
+          try { anim = JSON.parse(spec.subject.animationText); } catch (_) { continue; }
+          const queue = this.buildFullQueue(anim);
+          if (!queue.length) continue;
+          const fw = anim.frameSize?.width || 64;
+          const fh = anim.frameSize?.height || 64;
+          const canvas = content.querySelector('canvas[data-anim-for="' + spec.id + '"]');
+          if (!canvas) continue;
+          const img = new Image();
+          img.onload = () => {
+            if (gen !== this._viewGen) return; // navigated away while decoding
+            const cols = Math.max(1, Math.floor(img.width / fw));
+            canvas.width = fw;
+            canvas.height = fh;
+            const ctx = canvas.getContext('2d');
+            const player = { ctx, img, queue, fw, fh, cols, idx: 0, lastSwap: 0 };
+            this._drawGalleryFrame(player, 0);
+            player.idx = queue.length > 1 ? 1 : 0;
+            this._galleryPlayers.push(player);
+            this._ensureGalleryTicker(GALLERY_FPS_SCALE, gen);
+          };
+          img.src = spec.subject.spriteDataUrl;
         }
       }
       async showDiagram(id) {
@@ -2611,9 +3115,13 @@ async function main() {
   const sourceFiles = await readSourceFiles();
   console.log("  Loaded " + Object.keys(sourceFiles).length + " source files (TS/JS/MJS) for in-wiki viewer");
 
-  const assetPacks = await readAssetPacks();
+  const unitRoster = await readUnitRoster();
+  console.log("  Loaded unit roster: " + unitRoster.byStem.size + " creature(s) from " + repoRelative(DELIVERABLES));
+
+  const assetPacks = await readAssetPacks(unitRoster);
   const totalSubjects = assetPacks.reduce((n, p) => n + p.subjects.length, 0);
-  console.log("  Loaded " + assetPacks.length + " asset pack(s) with " + totalSubjects + " subjects");
+  const totalGroups = assetPacks.reduce((n, p) => n + (p.unitGroups ? p.unitGroups.length : 0), 0);
+  console.log("  Loaded " + assetPacks.length + " asset pack(s) with " + totalSubjects + " subjects in " + totalGroups + " unit group(s)");
 
   // Asset-gen pipeline overview (renders in the Assets tab → "Asset-gen
   // pipeline" left-nav entry). Single source of truth — same .md is

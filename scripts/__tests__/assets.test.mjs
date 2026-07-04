@@ -904,21 +904,29 @@ describe("scripts/assets.mjs", () => {
       );
       assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
 
-      // Read the hi-Q sheet, measure bbox of cell 0 (at offset 0,0 in
-      // a 192x192 hi-Q cell). With target_fill=0.5, max-axis = ~96.
-      // With default 0.92, max-axis = ~177. So cell 0's max-axis should
-      // be ~96 (much smaller than cell 1+'s ~177).
+      // Read the hi-Q sheet and measure cell 0 vs cell 1. The hi-Q cell is
+      // NOT assumed square/192px: ash_scout carries a per-asset _cell_dim
+      // override, so derive the cell box from the sheet (creature-sprite
+      // grid = 6 cols × 5 rows), exactly like the height-equalize test.
       const hiqPath = path.join(packRoot, "emberwild_faction/assets/sprites/ash-scout-hiq.png");
-      const cell0 = spawnSync("magick", [hiqPath, "-crop", "192x192+0+0", "+repage", "-background", "none", "-format", "%@", "info:"], { encoding: "utf8" });
-      const cell1 = spawnSync("magick", [hiqPath, "-crop", "192x192+192+0", "+repage", "-background", "none", "-format", "%@", "info:"], { encoding: "utf8" });
-      const m0 = cell0.stdout.trim().match(/^(\d+)x(\d+)/);
-      const m1 = cell1.stdout.trim().match(/^(\d+)x(\d+)/);
-      assert.ok(m0 && m1, `bbox parse failed; cell0=${cell0.stdout} cell1=${cell1.stdout}`);
-      const max0 = Math.max(Number(m0[1]), Number(m0[2]));
-      const max1 = Math.max(Number(m1[1]), Number(m1[2]));
-      // Cell 0 should be roughly half the size of cell 1 (0.5 / 0.92).
+      const cellMaxAxis = (cellIdx) => {
+        const dim = spawnSync("magick", ["identify", "-format", "%w %h", hiqPath], { encoding: "utf8" }).stdout.trim().split(/\s+/).map(Number);
+        const cellW = Math.floor(dim[0] / 6);
+        const cellH = Math.floor(dim[1] / 5);
+        const col = cellIdx % 6;
+        const row = Math.floor(cellIdx / 6);
+        const r = spawnSync("magick", [hiqPath, "-crop", `${cellW}x${cellH}+${col * cellW}+${row * cellH}`, "+repage", "-background", "none", "-format", "%@", "info:"], { encoding: "utf8" });
+        const m = r.stdout.trim().match(/^(\d+)x(\d+)/);
+        assert.ok(m, `bbox parse failed for cell ${cellIdx}; got ${r.stdout}`);
+        return Math.max(Number(m[1]), Number(m[2]));
+      };
+      const max0 = cellMaxAxis(0); // target_fill=0.5
+      const max1 = cellMaxAxis(1); // default target_fill=0.92
+      // Cell 0 is scaled by 0.5 fill vs cell 1's 0.92, so it must be markedly
+      // smaller AND its max-axis should track the 0.5/0.92 fill ratio.
       assert.ok(max0 < max1 * 0.7, `cell 0 max-axis ${max0} should be < 70% of cell 1 max-axis ${max1}`);
-      assert.ok(max0 > 70 && max0 < 110, `cell 0 max-axis ${max0} should be near 96 (0.5 * 192)`);
+      const expected0 = max1 * (0.5 / 0.92);
+      assert.ok(Math.abs(max0 - expected0) < expected0 * 0.25, `cell 0 max-axis ${max0} should track the 0.5/0.92 fill ratio (~${expected0.toFixed(0)})`);
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }
@@ -1041,12 +1049,18 @@ describe("scripts/assets.mjs", () => {
         return paths.map((p, i) => `${i + 1}=${p}`).join(",");
       };
       const holesInCell0 = (hiqPath) => {
-        const dump = spawnSync("magick", [hiqPath, "-crop", "192x192+0+0", "+repage", "-depth", "8", "RGBA:-"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+        // Derive the cell box from the sheet (6 cols × 5 rows); the hi-Q
+        // cell carries a per-asset _cell_dim override and is not 192px, so a
+        // fixed 192-crop would miss the centred interior hole entirely.
+        const dim = spawnSync("magick", ["identify", "-format", "%w %h", hiqPath], { encoding: "utf8" }).stdout.trim().split(/\s+/).map(Number);
+        const cellW = Math.floor(dim[0] / 6);
+        const cellH = Math.floor(dim[1] / 5);
+        const dump = spawnSync("magick", [hiqPath, "-crop", `${cellW}x${cellH}+0+0`, "+repage", "-depth", "8", "RGBA:-"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
         assert.equal(dump.status, 0);
-        const n = 192 * 192;
+        const n = cellW * cellH;
         const alpha = new Uint8Array(n);
         for (let i = 0; i < n; i += 1) alpha[i] = dump.stdout[i * 4 + 3];
-        return computeHoleMask(alpha, 192, 192).holePx;
+        return computeHoleMask(alpha, cellW, cellH).holePx;
       };
 
       // (1) --no-hole-fill: punched holes survive into the sheet.
