@@ -11,6 +11,11 @@ decide what to build next. For the architecture map, see
   what `M0` / `M1` / `M2` mean in practice.
 - [`solo-build-lane.md`](./solo-build-lane.md) — Smallest sensible
   path for a solo developer using AI assistance.
+- [`agent-implementation-loop.md`](./agent-implementation-loop.md) —
+  Runbook + `/loop` prompt for the autonomous code-task loop
+  (implements the backlog one task at a time via the gate skills).
+  Sibling of [`codex-asset-generation-loop.md`](./codex-asset-generation-loop.md),
+  which drives asset generation.
 - [`../../tasks/README.md`](../../tasks/README.md) — Execution board
   and module/task index.
 - [`implementation-log.md`](./implementation-log.md) — Current-state

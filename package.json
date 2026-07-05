@@ -71,6 +71,7 @@
     "tasks:revalidate": "node scripts/tasks.mjs revalidate",
     "tasks:blocked": "node scripts/tasks.mjs blocked",
     "tasks:lint": "node scripts/tasks.mjs lint",
+    "tasks:loop": "node scripts/task-loop-driver.mjs",
     "assets:next": "node scripts/assets.mjs next",
     "assets:show": "node scripts/assets.mjs show",
     "assets:done": "node scripts/assets.mjs done",
